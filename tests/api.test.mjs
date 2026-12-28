@@ -55,6 +55,32 @@ test('Responses streams only output text, without storing or replaying it', { ti
     'event: response.output_text.delta\ndata: {"delta":" there"}\n\n' + completed,
     { input: messages, store: false }));
 
+
+const parameters = {
+  temperature:0, top_p:0.95, maxTokens:256, effort:'low', frequency_penalty:-0.5,
+  presence_penalty:0, seed:0, stop:[' END','###'], stream:false, store:true, model:'ignored'
+};
+
+test('Chat maps optional controls, preserving zero and ignoring unrelated keys', t =>
+  paced(t, {...chat, parameters}, chunk('Hi'), chunk(' there') + done, {
+    messages, temperature:0, top_p:0.95, max_completion_tokens:256, reasoning_effort:'low',
+    frequency_penalty:-0.5, presence_penalty:0, seed:0, stop:[' END','###']
+  }));
+
+test('Legacy Chat servers can use max_tokens without both limits', t =>
+  paced(t, {...chat, parameters:{maxTokens:128, legacy:true}}, chunk('Hi'), chunk(' there') + done,
+    {messages, max_tokens:128}));
+
+test('Responses maps reasoning and token limit but omits Chat-only controls', t =>
+  paced(t, {...responses, parameters:{...parameters, legacy:true}}, delta('Hi'), delta(' there') + completed,
+    {input:messages, store:false, temperature:0, top_p:0.95, max_output_tokens:256, reasoning:{effort:'low'}}));
+
+test('malformed stored tuning cannot reach the provider', async t => {
+  const fetch = t.mock.method(globalThis,'fetch',async () => sse(chunk('Hello')+done));
+  await assert.rejects(generate({...chat, parameters:{temperature:10}}, messages), /temperature/);
+  assert.equal(fetch.mock.callCount(),0);
+});
+
 const output = [
   { type: 'reasoning', content: [{ type: 'reasoning_text', text: 'ignore' }] },
   { type: 'message', role: 'assistant', content: [

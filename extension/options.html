@@ -13,11 +13,52 @@
 <label>API key <span class="muted">· optional</span><input id="key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Key only, without Bearer"></label>
 <div class="hint">Stored unencrypted in this Chrome profile. Only use an endpoint you trust.</div>
 </section>
+<section><details id="parameters">
+<summary>Request parameters <span class="muted" id="tuning"></span></summary>
+<p class="hint">Applies to presets and follow-ups. Leave fields blank for provider defaults. Some models only support a subset.</p>
+<div class="pair">
+<label>Temperature<input id="temperature" type="number" min="0" max="2" step="any" placeholder="0–2"></label>
+<label>Top P<input id="top_p" type="number" min="0" max="1" step="any" placeholder="0–1"></label>
+</div>
+<p class="hint">For more predictable answers, try a lower temperature. Usually adjust temperature or Top P, not both.</p>
+<div class="pair">
+<label>Max output tokens<input id="maxTokens" type="number" min="1" placeholder="Provider default"></label>
+<label>Reasoning effort<select id="effort"><option value="">Provider default</option></select></label>
+</div>
+<fieldset id="chatOnly"><legend>Chat Completions only</legend>
+<div class="pair">
+<label>Frequency penalty<input id="frequency_penalty" type="number" min="-2" max="2" step="any" placeholder="−2 to 2"></label>
+<label>Presence penalty<input id="presence_penalty" type="number" min="-2" max="2" step="any" placeholder="−2 to 2"></label>
+</div>
+<div class="pair">
+<label>Seed<input id="seed" type="number" placeholder="Integer"></label>
+<label>Token limit field<select id="legacy"><option value="">max_completion_tokens</option><option value="legacy">max_tokens (legacy)</option></select></label>
+</div>
+<label>Stop sequences<textarea id="stop" rows="2" spellcheck="false" placeholder="One per line, up to four"></textarea></label>
+</fieldset>
+<button id="clearParams" type="button">Reset parameters</button>
+</details></section>
 <section><div class="row"><h2>Prompt presets</h2><button id="add" type="button">+ Add preset</button></div>
 <div class="hint">The first preset is the default. Page text is attached automatically.</div>
 <div id="presets"></div></section>
-<footer class="row"><span role="status" id="status"></span><button class="primary" id="save" disabled>Save changes</button></footer>
-</form></main>
+<footer class="row"><span role="status" id="status"></span><button class="primary" id="save" aria-keyshortcuts="Control+s Meta+s" disabled>Save changes</button></footer>
+</form>
+<section><details id="shortcuts"><summary>Keyboard shortcuts</summary>
+<dl>
+<dt>Capture page or selection</dt><dd id="captureKeys"></dd>
+<dt>Open Settings</dt><dd id="settingsKeys"></dd>
+</dl>
+<button id="remap" type="button">Edit in Chrome</button>
+<p class="hint">Capture opens a preview. No text is sent until you run a preset.</p>
+<dl>
+<dt>Select preset in panel</dt><dd>1–9</dd>
+<dt>Run preset outside the text box</dt><dd>Ctrl/⌘ + Enter</dd>
+<dt>Focus follow-up</dt><dd>/</dd>
+<dt>Send follow-up</dt><dd>Enter</dd>
+<dt>New line</dt><dd>Shift + Enter</dd>
+<dt>Stop generating</dt><dd>Esc</dd>
+<dt>Save settings</dt><dd>Ctrl/⌘ + S</dd>
+</dl></details></section></main>
 <template><div class="preset">
 <div class="row"><input class="name" required maxlength="64" placeholder="Preset name" aria-label="Preset name"><button type="button" class="up" title="Move up" aria-label="Move up">↑</button><button type="button" class="remove">Remove</button></div>
 <textarea class="prompt" required rows="5" placeholder="What should the model do?" aria-label="Instructions"></textarea></div></template>

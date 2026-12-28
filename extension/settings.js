@@ -27,7 +27,26 @@ export function access(base) {
   return {origins: [`${protocol}//${hostname}/*`]};
 }
 
-export function validate({base, api, model, key, presets}) {
+export const efforts = ['none','minimal','low','medium','high','xhigh'];
+
+export function validateParameters(p = {}) {
+  for (const [key, min, max] of [['temperature',0,2], ['top_p',0,1], ['frequency_penalty',-2,2], ['presence_penalty',-2,2]]) {
+    const n = p[key];
+    if (n !== undefined && (!Number.isFinite(n) || n < min || n > max)) {
+      throw new Error(`${key} must be between ${min} and ${max}.`);
+    }
+  }
+  if (p.maxTokens !== undefined && (!Number.isSafeInteger(p.maxTokens) || p.maxTokens < 1)) throw new Error('Use a positive whole number for max output tokens.');
+  if (p.seed !== undefined && !Number.isSafeInteger(p.seed)) throw new Error('Use a safe integer for the seed.');
+  if (p.effort !== undefined && !efforts.includes(p.effort)) throw new Error('Select a reasoning effort.');
+  if (p.legacy !== undefined && typeof p.legacy !== 'boolean') throw new Error('Invalid token limit format.');
+  if (p.stop !== undefined && (!Array.isArray(p.stop) || !p.stop.length || p.stop.length > 4 || p.stop.some(s => typeof s !== 'string' || !s))) {
+    throw new Error('Use up to four stop sequences, one per line.');
+  }
+}
+
+export function validate({base, api, model, key, presets, parameters}) {
+  validateParameters(parameters);
   endpoint(base, api);
   if (!['chat', 'responses'].includes(api)) throw new Error('Select an API format.');
   if (!model.trim()) throw new Error('Enter the model ID your provider expects.');

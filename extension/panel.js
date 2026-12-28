@@ -70,6 +70,7 @@ async function capture({tabId, selection}) {
   $('count').textContent = `Preview · ${source.text.length.toLocaleString()} characters`;
   $('warning').textContent = [result.warning, result.text.length > limit && 'Long source: only the first 120,000 characters will be sent.'].filter(Boolean).join(' ');
   state();
+  $('preset').focus({preventScroll:true});
 }
 
 // Render only a small formatting subset. No provider HTML or remote media.
@@ -155,12 +156,29 @@ $('follow').onsubmit = event => {
   const question = $('question').value.trim();
   if (question && history.length) send(question);
 };
-$('question').onkeydown = event => {
-  if (event.key === 'Enter' && !event.shiftKey && !event.isComposing) {
+document.addEventListener('keydown', event => {
+  if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
+  if (event.shiftKey && !/^[1-9/]$/.test(event.key)) return;
+  const modified = event.ctrlKey || event.metaKey;
+  if (event.key === 'Escape' && !modified && pending) {
     event.preventDefault();
-    $('follow').requestSubmit();
+    $('stop').click();
+  } else if (event.target === $('question')) {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    if (!event.repeat) $('follow').requestSubmit();
+  } else if (event.key === 'Enter' && modified) {
+    event.preventDefault();
+    if (!event.repeat) $('run').click();
+  } else if (!modified && event.key === '/' && !$('follow').hidden) {
+    event.preventDefault();
+    $('question').focus();
+  } else if (!modified && /^[1-9]$/.test(event.key) && !$('preset').disabled && Number(event.key) <= settings.presets.length) {
+    event.preventDefault();
+    $('preset').selectedIndex = Number(event.key) - 1;
+    $('preset').focus();
   }
-};
+});
 $('refresh').onclick = async () => {
   const [tab] = await chrome.tabs.query({active:true,windowId});
   if (tab) capture({tabId:tab.id});

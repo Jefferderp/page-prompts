@@ -18,6 +18,9 @@ function open(tab, selection = '') {
   ]);
 }
 chrome.action.onClicked.addListener(tab => open(tab));
+chrome.commands.onCommand.addListener(command => {
+  if (command === 'open-settings') chrome.runtime.openOptionsPage();
+});
 chrome.contextMenus.onClicked.addListener((info,tab) => open(tab,info.selectionText));
 chrome.runtime.onMessage.addListener((message,sender,respond) => {
   if (message !== 'open' || !sender.tab || sender.frameId !== 0) return;

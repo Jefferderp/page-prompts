@@ -1,3 +1,5 @@
+import {validateParameters} from './settings.js';
+
 async function* events(body) {
   let pending = '', event = '';
   let data = [];
@@ -94,14 +96,31 @@ async function readAnswer(response, chat, signal, onText) {
 
 function httpError(status) {
   const hint = {
-    400: 'Check the request and model.', 401: 'Check the API key.',
+    400: 'Check the model and optional request parameters.', 401: 'Check the API key.',
     403: 'Access denied.', 404: 'Check the endpoint and model.',
     413: 'The input is too large.', 429: 'Rate limit or quota exceeded.',
   }[status];
   return new ApiError(`HTTP ${status}: ${hint || 'The API request failed.'}`);
 }
 
-export async function generate({ url, api, model, key }, messages, { signal, onText } = {}) {
+function requestParameters(chat, params = {}) {
+  const fields = {temperature:params.temperature, top_p:params.top_p};
+  if (params.maxTokens !== undefined) {
+    const limit = chat ? (params.legacy ? 'max_tokens' : 'max_completion_tokens') : 'max_output_tokens';
+    fields[limit] = params.maxTokens;
+  }
+  if (params.effort) {
+    if (chat) fields.reasoning_effort = params.effort;
+    else fields.reasoning = {effort:params.effort};
+  }
+  if (chat) {
+    for (const key of ['frequency_penalty','presence_penalty','seed','stop']) fields[key] = params[key];
+  }
+  return fields;
+}
+
+export async function generate({ url, api, model, key, parameters }, messages, { signal, onText } = {}) {
+  validateParameters(parameters);
   const headers = { 'Content-Type': 'application/json' };
   if (key) headers.Authorization = `Bearer ${key}`;
   const chat = api === 'chat';
@@ -111,7 +130,7 @@ export async function generate({ url, api, model, key }, messages, { signal, onT
     signal?.throwIfAborted();
     response = await fetch(url, {
       method: 'POST', headers, signal, credentials: 'omit', redirect: 'error',
-      body: JSON.stringify({ model, stream: true, ...input }),
+      body: JSON.stringify({ model, stream: true, ...input, ...requestParameters(chat, parameters) }),
     });
     if (!response.ok) {
       response.body?.cancel().catch(() => {});

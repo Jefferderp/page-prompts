@@ -26,6 +26,20 @@ test('arbitrary model, optional raw key, unambiguous presets', () => {
   }
 });
 
+test('request parameters reject invalid numbers, enums and stop lists', () => {
+  const config = {...defaults, model:'any'};
+  for (const parameters of [
+    {temperature:-0.1}, {temperature:2.01}, {top_p:1.1}, {top_p:NaN}, {temperature:'0'},
+    {maxTokens:0}, {maxTokens:1.1}, {maxTokens:Infinity}, {seed:0.5}, {seed:2**54},
+    {frequency_penalty:-3}, {presence_penalty:3}, {effort:'bogus'}, {legacy:'true'},
+    {stop:'abc'}, {stop:['']}, {stop:['a','b','c','d','e']}, {stop:[null]}
+  ]) assert.throws(() => validate({...config,parameters}), Error, JSON.stringify(parameters));
+  assert.doesNotThrow(() => validate({...config, parameters:{
+    temperature:0, top_p:1, maxTokens:128, seed:0, effort:'none', legacy:true,
+    frequency_penalty:2, presence_penalty:-2, stop:['a','b','c','d']
+  }}));
+});
+
 test('keeps untrusted source out of instructions', () => {
   const input = conversation('Find names', {title:'Bad title', kind:'Article', text:'Bad text'});
   assert.equal(input[0].role,'system');

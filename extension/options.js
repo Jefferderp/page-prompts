@@ -1,4 +1,4 @@
-import {access, endpoint, load, validate} from './settings.js';
+import {access, endpoint, load, validate, efforts} from './settings.js';
 
 const $ = selector => document.querySelector(selector);
 const list = $('#presets');
@@ -7,8 +7,44 @@ const fields = ['base','api','model','key'];
 const settings = await load();
 for (const field of fields) $('#'+field).value = settings[field];
 
+const controls = [...document.querySelectorAll('#parameters :is(input, select, textarea)')];
+for (const effort of efforts) $('#effort').add(new Option(effort, effort));
+function restoreControl(control) {
+  const value = settings.parameters?.[control.id];
+  if (control.id === 'legacy') control.value = value ? 'legacy' : '';
+  else if (control.id === 'stop') control.value = value?.join('\n') ?? '';
+  else control.value = value ?? '';
+}
+controls.forEach(restoreControl);
+
+function readParameters() {
+  const params = {};
+  for (const control of controls) {
+    const {id, value} = control;
+    if (control.matches(':disabled')) {
+      // Keep previously saved Chat preferences when using Responses.
+      if (settings.parameters?.[id] !== undefined) params[id] = settings.parameters[id];
+    } else if (value !== '') {
+      if (id === 'stop') {
+        const lines = value.split('\n').filter(Boolean);
+        if (lines.length) params.stop = lines;
+      } else if (id === 'legacy') params.legacy = true;
+      else params[id] = control.type === 'number' ? control.valueAsNumber : value;
+    }
+  }
+  return params;
+}
+$('#clearParams').onclick = () => {
+  for (const control of controls) if (!control.matches(':disabled')) control.value = '';
+  refresh();
+};
+$('#parameters').addEventListener('invalid', () => { $('#parameters').open = true; }, true);
+
 function refresh() {
   status.textContent = '';
+  $('#chatOnly').hidden = $('#chatOnly').disabled = $('#api').value !== 'chat';
+  const custom = controls.some(c => !c.matches(':disabled') && c.value !== '');
+  $('#tuning').textContent = custom ? 'Custom' : 'Provider defaults';
   for (const item of list.children) {
     item.querySelector('.remove').disabled = list.children.length === 1;
     item.querySelector('.up').disabled = item === list.firstElementChild;
@@ -38,9 +74,25 @@ $('#add').onclick = () => {
 $('form').oninput = refresh;
 refresh();
 $('#save').disabled = false;
+document.addEventListener('keydown', event => {
+  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.isComposing || event.key.toLowerCase() !== 's') return;
+  event.preventDefault();
+  if (!event.repeat) $('#save').click();
+});
+async function showShortcuts() {
+  const commands = await chrome.commands.getAll();
+  const keys = name => commands.find(c => c.name === name)?.shortcut || 'Not assigned';
+  $('#captureKeys').textContent = keys('_execute_action');
+  $('#settingsKeys').textContent = keys('open-settings');
+}
+$('#shortcuts').ontoggle = showShortcuts;
+window.addEventListener('focus', showShortcuts);
+$('#remap').onclick = () => chrome.tabs.create({url:'chrome://extensions/shortcuts'});
+
 $('form').onsubmit = async event => {
   event.preventDefault();
   const next = Object.fromEntries(fields.map(f => [f, $('#'+f).value.trim()]));
+  next.parameters = readParameters();
   next.presets = [...list.children].map(item => ({
     name: item.querySelector('.name').value.trim(), prompt: item.querySelector('.prompt').value.trim()
   }));
@@ -53,6 +105,7 @@ $('form').onsubmit = async event => {
     if (!await chrome.permissions.request(access(next.base))) throw new Error('Allow access to this host to save the endpoint.');
     await chrome.storage.local.set({settings: next});
     Object.assign(settings, next);
+    for (const control of controls) if (control.matches(':disabled')) restoreControl(control);
     status.className = '';
     status.textContent = 'Saved';
   } catch (e) {

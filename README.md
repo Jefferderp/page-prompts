@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.0.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.0.0/page-prompts-1.0.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.1.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.0/page-prompts-1.1.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -18,6 +18,16 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 The API must accept `stream: true` and system/user messages. Both SSE and a single JSON answer are understood. Responses requests set `store: false`. No automated retries, redirects, image upload or provider-specific parameters. The request times out after five minutes.
 
+## Request parameters
+
+Expand **Settings → Request parameters** to adjust the model for all presets and follow-ups. Blank controls add nothing to requests, so existing configurations keep the provider’s defaults. Explicit zeroes are preserved. Use **Reset parameters**, then **Save changes**, to clear the visible controls.
+
+- **Both formats:** temperature (0–2), Top P (0–1), max output tokens and reasoning effort. Try reducing temperature for more predictable summaries. Usually adjust only one sampling control at a time.
+- **Chat Completions:** frequency and presence penalties (−2 to 2), integer seed and up to four stop sequences (one per line, spaces preserved). The token limit uses `max_completion_tokens`; select `max_tokens` for older servers. Reasoning uses `reasoning_effort`.
+- **Responses:** uses `max_output_tokens` and `reasoning.effort`. Saved Chat-only parameters are retained but not sent.
+
+Support varies by model and server. If a request is rejected, clear optional values and try again. The output budget may include reasoning tokens and does not change the source size limit.
+
 ## Use
 
 - **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
@@ -27,6 +37,22 @@ The API must accept `stream: true` and system/user messages. Both SSE and a sing
 Choose **Summarize** or another preset and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
 
 The panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** also works on tabs where access is already granted. A new capture or settings change clears the conversation. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
+
+## Keyboard shortcuts
+
+| Where | Shortcut | Action |
+| --- | --- | --- |
+| Browser | Alt+P | Capture the selection or page for review, without sending |
+| Browser | Alt+Shift+M | Open Settings |
+| Panel | 1–9 | Select a preset by position |
+| Panel | Ctrl+Enter | Run the selected preset |
+| Panel | / | Focus the follow-up box |
+| Follow-up box | Enter or Ctrl+Enter | Send the follow-up |
+| Follow-up box | Shift+Enter | Insert a new line |
+| Panel | Esc | Stop generating |
+| Settings | Ctrl+S | Save changes |
+
+On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard shortcuts** for actual assignments. If a browser shortcut is taken, assign a different one at `chrome://extensions/shortcuts`. Panel shortcuts require panel focus. If Chrome keeps focus on the page, press F6 to cycle into the panel. Numbers and `/` type normally in the follow-up box. No page-level key listeners are installed.
 
 ## Privacy and permissions
 
@@ -42,7 +68,7 @@ Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playw
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.0.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.1.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
