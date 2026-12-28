@@ -15,9 +15,15 @@
   path.setAttribute('d','M4 2h12a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12h8v2H7l-5 3V19a2 2 0 0 1-1-2V5a3 3 0 0 1 3-3Zm2 5h8v2H6zm0 4h5v2H6zm12-2 1.7 5.3L24 16l-4.3 1.7L18 23l-1.7-5.3L12 16l4.3-1.7Z');
   icon.append(path);
   button.append(icon);
-  const bg = mail ? 'transparent' : 'var(--yt-spec-badge-chip-background, #8882)';
-  button.style.cssText = `all:unset;display:inline-flex;box-sizing:border-box;width:36px;height:36px;flex:none;align-items:center;justify-content:center;border-radius:50%;margin-inline:4px;vertical-align:middle;cursor:pointer;background:${bg};color:${mail ? 'inherit' : 'var(--yt-spec-text-primary, inherit)'}`;
-  button.onmouseenter = () => button.style.background = '#8884';
+  // Gmail themes can leave dark text on a dark toolbar. Supply both colors.
+  const bg = mail ? '#93e1c5' : 'var(--yt-spec-badge-chip-background, #8882)';
+  const fg = mail ? '#102f2b' : 'var(--yt-spec-text-primary, inherit)';
+  button.style.cssText = `all:unset;display:inline-flex;box-sizing:border-box;width:36px;height:36px;flex:none;align-items:center;justify-content:center;border-radius:50%;margin-inline:4px;vertical-align:middle;cursor:pointer;background:${bg};color:${fg}`;
+  if (mail) {
+    button.style.border = '1px solid #09675c';
+    button.style.outlineOffset = '-3px';
+  }
+  button.onmouseenter = () => button.style.background = mail ? '#71cfaf' : '#8884';
   button.onmouseleave = () => button.style.background = bg;
   button.onfocus = () => button.style.outline = '2px solid currentColor';
   button.onblur = () => button.style.outline = '';

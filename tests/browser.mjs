@@ -75,6 +75,31 @@ try {
   await page.route('**/*',route => route.fulfill({contentType:'text/html',body:`<div role="main"><div role="toolbar"><button>Archive</button></div><h2 class="hP">Trip</h2><div class="a3s">Bring boots.</div><div hidden><div class="a3s">Hidden</div></div></div>`}));
   await page.goto('https://mail.google.com/mail/u/0/#inbox/abc');
   const icon = page.locator('[title="Page Prompts"]');
+  // Gmail can use a charcoal toolbar but still inherit dark body text.
+  for (const background of ['#303134', '#f6f8fc']) {
+    await page.locator('[role=toolbar]').evaluate((row, bg) => {
+      row.style.cssText = `background:${bg};color:#202124`;
+    }, background);
+    for (const hover of [false, true]) {
+      if (hover) await icon.hover();
+      else await page.mouse.move(0, 0);
+      const ratio = await icon.evaluate(button => {
+        const luminance = color => {
+          const [r, g, b] = color.match(/\d+/g).map(n => n / 255)
+            .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+          return 0.2126*r + 0.7152*g + 0.0722*b;
+        };
+        const fill = getComputedStyle(button.querySelector('path')).fill;
+        const bg = getComputedStyle(button).backgroundColor;
+        const a = luminance(fill);
+        const b = luminance(bg === 'rgba(0, 0, 0, 0)' ? getComputedStyle(button.parentElement).backgroundColor : bg);
+        if (bg.startsWith('rgba(') && bg !== 'rgba(0, 0, 0, 0)') throw new Error('Composite translucent backgrounds before measuring contrast');
+        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+      });
+      assert.ok(ratio >= 4.5, `Gmail ${background} hover=${hover} contrast ${ratio.toFixed(2)}:1`);
+    }
+  }
+  console.log('PASS Gmail icon contrast on dark and light toolbars, resting and hovered');
   await icon.evaluate(button => button.click());
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await icon.click();
