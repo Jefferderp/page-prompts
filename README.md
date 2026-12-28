@@ -12,7 +12,7 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 ## Appearance
 
-**Settings → Theme** defaults to **Auto (system)**. **Match (page)** samples the CSS backgrounds behind the popup locally and adapts as the site changes. In the side panel, Match uses the captured page. Settings and unavailable pages use the system preference. Background images and video aren’t sampled. **Light** and **Dark** lock the mode.
+**Settings → Theme** defaults to **Auto (system)**. **Match (page)** samples the CSS backgrounds behind the popup locally and adapts as the site changes. In Gmail, Match prioritizes the largest visible message body over the toolbar and sidebar. In the side panel, Match uses the captured page. Settings and unavailable pages use the system preference. Background images and video aren’t sampled. **Light** and **Dark** lock the mode.
 
 Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light, **Catppuccin Mocha**, **Mocha Dusk** or **AMOLED** for dark. Your previous dark selection is preserved. Appearance changes save immediately without clearing the conversation.
 
@@ -54,6 +54,8 @@ The Chrome toolbar button and right-click menu also work on both sites. **Only w
 
 Click the source row to see the full title, character count and captured text. **Preview first** puts the preset picker and **Run** inside the bottom composer. Alternatively type your own question and send it instead of a preset. After the first answer, only the follow-up box remains. Press Enter to send, Shift+Enter for a new line. To start over, use **↻ Use current tab** to clear the conversation and preview a fresh capture. Add, remove, edit or reorder presets in Settings.
 
+**Regenerate** next to **Copy** replays the original request for that answer, including its source and preceding conversation, without reading the page again. Your draft stays in the composer. For an earlier answer, confirm before replacing it and removing later turns. Stopping a regeneration or encountering an error restores the original conversation.
+
 **Live Markdown** formats answers as they arrive, including headings, nested lists, emphasis, quotes, tables, and code blocks. Wide tables and code scroll horizontally. Copy and follow-up context retain the original Markdown. The renderer displays raw HTML as text and never loads remote images. Only HTTP(S) links are clickable; they open in a new tab.
 
 Click **■ Stop generating** at the lower right to cancel and keep the partial answer visible. Escape no longer stops generation.
@@ -80,7 +82,7 @@ On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard sh
 ## Privacy and permissions
 
 - No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer. The in-tab UI runs in an extension frame, isolated from the page. Only `panel.html` is web-accessible; the frame checks in with the injected script before loading settings. As with any overlay, the host page can obscure or remove it. Use the side panel if you prefer browser-owned UI.
-- With the default action, opening a new popup or activating the side panel contacts your configured model server immediately. In **Preview first**, only **Run** or **Send** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
+- With the default action, opening a new popup or activating the side panel contacts your configured model server immediately. In **Preview first**, only **Run**, **Send** or **Regenerate** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
 - **Save page as:** No scripts, styles or buttons are injected on page load, including on Gmail and YouTube. Opening Chrome’s context menu alone does not activate Page Prompts. Close the popup with **×** before saving: fading it is not closing it. Closing removes the popup and its site controls, not site changes such as YouTube’s expanded transcript. This does not anonymize the page or remove personal information it already contains.
 - `activeTab` and `scripting` read pages on demand, without requiring permanent Gmail or YouTube access. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
 

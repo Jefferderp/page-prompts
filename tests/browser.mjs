@@ -27,6 +27,7 @@ server.on('request', async (req,res) => {
     const answers = req.url.endsWith('responses');
     stream.push = delta => data(answers ? {type:'response.output_text.delta',delta} : {choices:[{delta:{content:delta}}]});
     stream.end = () => res.end(answers ? 'data: {"type":"response.completed"}\n\n' : 'data: [DONE]\n\n');
+    stream.fail = () => res.end(); // EOF without a completion marker
     stream.push(markdown[0]);
     return;
   }
@@ -335,6 +336,29 @@ try {
   await expectTheme(popup,'rgb(255, 255, 255)');
   await page.evaluate(()=>document.body.style.background='#121212');
   await expectTheme(popup,'rgb(0, 0, 0)');
+  // Left-aligned popup overlaps Gmail's dark sidebar, not the reading pane.
+  await page.evaluate(()=>{
+    const pane = document.querySelector('[role=main]');
+    pane.style.cssText = 'position:fixed;inset:120px 0 0 300px;background:white';
+    pane.querySelector('.a3s').style.height = '200vh';
+    const offscreen = pane.appendChild(document.createElement('div'));
+    offscreen.className = 'a3s';
+    offscreen.style.cssText = 'height:400vh;background:black';
+  });
+  await expectTheme(popup,'rgb(255, 255, 255)');
+  await page.evaluate(()=>{
+    document.body.style.background = 'white';
+    document.querySelector('.a3s').style.background = '#141414';
+  });
+  await expectTheme(popup,'rgb(0, 0, 0)');
+  await page.evaluate(()=>{
+    const pane = document.querySelector('[role=main]');
+    pane.lastElementChild.remove();
+    pane.removeAttribute('style');
+    pane.querySelector('.a3s').removeAttribute('style');
+    document.body.style.background = '#121212';
+  });
+  console.log('PASS Match prioritizes the visible Gmail message over the opposite-colored shell');
   await page.evaluate(()=>{
     const sheet = document.body.appendChild(document.createElement('div'));
     sheet.style.cssText='position:fixed;inset:0;background:white';
@@ -520,6 +544,13 @@ try {
   await waitPanel(d=>d.querySelectorAll('.output').length===2 && !d.querySelector('#follow').hidden);
   assert.deepEqual(requests.at(-1).body.input.at(-1),{role:'user',content:'1\n2'});
   console.log('PASS native capture, preset, run and multi-line follow-up shortcuts');
+  const previous = requests.at(-1);
+  await panel(d=>d.querySelector('article:last-child .regenerate')?.click());
+  await waitPanel(d=>!d.querySelector('#follow').hidden);
+  assert.notEqual(requests.at(-1),previous,'Regenerate must submit a new request');
+  assert.deepEqual(requests.at(-1),previous,'Responses must replay exactly the same context');
+  assert.equal(await panel(d=>d.querySelectorAll('article').length),2);
+  console.log('PASS side panel follow-up regeneration with Responses');
   keys('alt+shift+m');
   await options.waitForFunction(async ()=>(await chrome.tabs.getCurrent()).active);
   await options.click('#shortcuts summary');
@@ -610,6 +641,9 @@ try {
   const resized = await bounds(floating);
   assert.equal(resized.height,moved.height-140);
   assert.equal(resized.width,Math.max(320,moved.width-110));
+  // Let the cross-process frame finish resizing before clicking its controls.
+  await floating.waitForFunction(width=>innerWidth===width,resized.width);
+  await floating.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   await floating.click('#refresh');
   await floating.waitForSelector('#preset:visible');
   assert.ok(await floating.evaluate(()=>{
@@ -691,6 +725,66 @@ try {
   assert.equal(page.frames().length,1);
   assert.equal(requests.length,before+5,'reload does not replay the prompt');
   console.log('PASS tab isolation, close, navigation and no replay');
+  keys('alt+p');
+  const chat = await frameIn(page);
+  await chat.waitForSelector('#preset:visible');
+  await chat.click('#run');
+  await chat.waitForSelector('#send:visible');
+  const original = requests.at(-1);
+  const ask = async question => {
+    await chat.fill('#question',question);
+    await chat.click('#send');
+    await chat.waitForSelector('#send:visible');
+  };
+  await ask('What else?');
+  const followUp = requests.at(-1);
+  const retry = chat.getByRole('button',{name:'Regenerate',exact:true});
+  assert.equal(await retry.count(),2);
+  await chat.fill('#question','draft');
+  const start = requests.length;
+  stream = {};
+  await retry.last().click();
+  await chat.waitForSelector('article:last-child .output h2');
+  assert.equal(await retry.first().isDisabled(),true);
+  assert.equal(requests.length,start+1);
+  assert.deepEqual(requests.at(-1),followUp);
+  stream.push(' revision**');
+  stream.end();
+  stream = null;
+  await chat.waitForSelector('#send:visible');
+  assert.equal(await chat.inputValue('#question'),'draft');
+  assert.equal(await chat.locator('article').count(),2);
+  assert.equal(await chat.innerText('article:last-child strong'),'Quarterly revision');
+  await ask('And then?');
+  assert.deepEqual(requests.at(-1).body.messages,[...followUp.body.messages,
+    {role:'assistant',content:markdown[0]+' revision**'}, {role:'user',content:'And then?'}]);
+  const saved = await chat.innerText('#answers');
+  await retry.nth(1).click();
+  await chat.getByRole('button',{name:'Cancel'}).click();
+  assert.equal(requests.length,start+2);
+  stream = {};
+  await retry.nth(1).click();
+  await chat.locator('dialog .primary').click();
+  await chat.waitForSelector('article:last-child h2');
+  assert.deepEqual(requests.at(-1),followUp);
+  await chat.click('#stop');
+  await chat.waitForSelector('#send:visible');
+  assert.equal(await chat.innerText('#answers'),saved,'Stop restores the original thread');
+  stream = {};
+  await retry.last().click();
+  await chat.waitForSelector('article:last-child h2');
+  stream.fail();
+  await chat.waitForSelector('#send:visible');
+  assert.match(await chat.innerText('#notice'),/Original answer kept/);
+  assert.equal(await chat.innerText('#answers'),saved,'Failed replacement restores the original thread');
+  stream = null;
+  await retry.first().click();
+  await chat.locator('dialog .primary').click();
+  await chat.waitForSelector('#send:visible');
+  assert.deepEqual(requests.at(-1),original);
+  assert.equal(await chat.locator('article').count(),1);
+  assert.equal(requests.length,start+5);
+  console.log('PASS popup regeneration, draft, updated context, cancellation and earlier turns');
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();

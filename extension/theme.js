@@ -10,7 +10,23 @@ let source, timer, generation = 0;
 // Runs in the isolated world. Sample CSS colors, never page pixels or text.
 function sampleBackground() {
   const host = globalThis.pagePromptsOverlay?.host;
-  const box = host?.getBoundingClientRect() ?? {left:0,top:0,width:innerWidth,height:innerHeight};
+  let box = host?.getBoundingClientRect() ?? {left:0,top:0,width:innerWidth,height:innerHeight};
+  // Gmail can use opposite schemes for the sidebar and reading pane. Sample
+  // the largest visible message, including backgrounds painted by its ancestors.
+  if (location.hostname === 'mail.google.com') {
+    let largest = 0;
+    for (const message of document.querySelectorAll('[role=main] .a3s, .adn .a3s')) {
+      if (message.isContentEditable || message.closest('[role=dialog]') ||
+          !message.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue;
+      const rect = message.getBoundingClientRect();
+      const left = Math.max(0,rect.left), top = Math.max(0,rect.top);
+      const width = Math.min(innerWidth,rect.right) - left;
+      const height = Math.min(innerHeight,rect.bottom) - top;
+      if (width <= 0 || height <= 0 || width*height <= largest) continue;
+      largest = width*height;
+      box = {left,top,width,height};
+    }
+  }
   const context = new OffscreenCanvas(3,3).getContext('2d');
   const scheme = getComputedStyle(document.documentElement).colorScheme;
   const dark = scheme.includes('dark') && (!scheme.includes('light') || matchMedia('(prefers-color-scheme: dark)').matches);

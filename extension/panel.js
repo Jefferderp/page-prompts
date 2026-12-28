@@ -25,6 +25,7 @@ function state() {
   const custom = !!$('question').value.trim();
   const ready = !pending && !!source && !!settings.model;
   $('stop').hidden = !pending;
+  for (const button of $('answers').querySelectorAll('.regenerate')) button.disabled = !ready;
   $('follow').hidden = !ready;
   $('target').hidden = !first || !!pending;
   $('keyHint').hidden = !ready || !first || custom;
@@ -46,6 +47,8 @@ function configure() {
 }
 
 function reset() {
+  $('replace').close();
+  $('confirmReplace').onclick = null;
   pending?.abort();
   pending = null;
   history = [];
@@ -109,7 +112,7 @@ async function capture({tabId, selection, url, run, documentId}) {
   } else $('preset').focus({preventScroll:true});
 }
 
-async function send(question = '') {
+function send(question = '') {
   if (!source || pending || !settings.model) return;
   const first = !history.length;
   if (!first && !question) return;
@@ -117,7 +120,32 @@ async function send(question = '') {
   const preset = settings.presets[$('preset').selectedIndex];
   const messages = first ? conversation(question || preset.prompt, source)
     : [...history, {role:'user',content:question}];
+  reply(messages,question);
+}
+
+function regenerate(card, length, question) {
+  if (pending || !card.isConnected) return;
+  // Replay only through this question, never the old answer or later turns.
+  const replay = () => {
+    if (!pending && card.isConnected) reply(history.slice(0,length),question,card);
+  };
+  if (!card.nextElementSibling) return replay();
+  const dialog = $('replace');
+  $('confirmReplace').onclick = () => {
+    dialog.close();
+    replay();
+  };
+  dialog.showModal();
+}
+
+async function reply(messages, question, replaceFrom) {
   const controller = pending = new AbortController();
+  // Keep the original thread intact until the replacement stream completes.
+  const saved = document.createDocumentFragment();
+  if (replaceFrom) {
+    while (replaceFrom.nextSibling) saved.append(replaceFrom.nextSibling);
+    saved.prepend(replaceFrom);
+  }
   state();
   $('notice').textContent = '';
   const card = document.createElement('article');
@@ -158,7 +186,13 @@ async function send(question = '') {
     });
     if (controller !== pending) return;
     history = [...messages, {role:'assistant',content:answer}];
-    $('question').value = '';
+    if (!replaceFrom) $('question').value = '';
+    const retry = document.createElement('button');
+    retry.className = 'regenerate';
+    retry.textContent = 'Regenerate';
+    const length = messages.length;
+    retry.onclick = () => regenerate(card,length,question);
+    copy.before(retry);
     copy.hidden = false;
     copy.onclick = async () => {
       try { await navigator.clipboard.writeText(answer); copy.textContent = 'Copied'; }
@@ -167,9 +201,13 @@ async function send(question = '') {
     };
   } catch (error) {
     if (controller !== pending) return;
-    if (!partial) card.remove();
+    if (replaceFrom) {
+      card.replaceWith(saved);
+      replaceFrom.scrollIntoView({block:'nearest'});
+    } else if (!partial) card.remove();
     const reason = controller.signal.reason;
-    $('notice').textContent = (partial ? 'Partial answer. ' : '') + (reason === 'timeout' ? 'Request timed out.' : reason ? 'Stopped.' : error.message);
+    const status = reason === 'timeout' ? 'Request timed out.' : reason ? 'Stopped.' : error.message;
+    $('notice').textContent = replaceFrom ? `${status} Original answer kept.` : (partial ? 'Partial answer. ' : '') + status;
   } finally {
     clearTimeout(timeout);
     if (paint !== undefined) flush();
@@ -181,6 +219,10 @@ async function send(question = '') {
 }
 
 $('settings').onclick = () => chrome.runtime.openOptionsPage();
+$('cancelReplace').onclick = () => $('replace').close();
+$('replace').onclose = () => {
+  if (!$('replace').open) $('confirmReplace').onclick = null;
+};
 $('question').oninput = state;
 $('stop').onclick = () => pending?.abort();
 $('follow').onsubmit = event => {
@@ -189,6 +231,7 @@ $('follow').onsubmit = event => {
   if (!$('follow').hidden) send(question);
 };
 document.addEventListener('keydown', event => {
+  if ($('replace').open) return;
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
   if (event.shiftKey && !/^[1-9/]$/.test(event.key)) return;
   const modified = event.ctrlKey || event.metaKey;
