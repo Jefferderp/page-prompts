@@ -48,6 +48,7 @@
     style.cssRules[1].style.setProperty('opacity',String(fade ? inactive : 1),'important');
   }
   let width, height = 1080, x, y, position = 25;
+  const saved = chrome.runtime.sendMessage({placement:true}).catch(()=>null);
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
   function layout() {
     const initial = clamp(Math.floor(innerWidth/3)-24,400,780);
@@ -84,16 +85,20 @@
       respond(true);
       checkUrl();
     } else if (message?.ready === true) {
-      const {popupPosition} = message;
-      if (Number.isInteger(popupPosition) && popupPosition >= 0 && popupPosition <= 100) {
-        position = popupPosition;
+      // Restore once, before revealing the popup. Other tabs never move it.
+      saved.then(rect => {
+        if (lifetime.signal.aborted) return respond(false);
+        const {popupPosition} = message;
+        if (Number.isInteger(popupPosition) && popupPosition >= 0 && popupPosition <= 100) position = popupPosition;
+        if (rect) ({x,y,width,height = 1080} = rect);
         layout();
-      }
-      const css = style.cssRules[0].style;
-      css.setProperty('visibility','visible','important');
-      css.setProperty('pointer-events','auto','important');
-      clearTimeout(mountTimeout);
-      respond(true);
+        const css = style.cssRules[0].style;
+        css.setProperty('visibility','visible','important');
+        css.setProperty('pointer-events','auto','important');
+        clearTimeout(mountTimeout);
+        respond(true);
+      });
+      return true;
     } else if (message === 'close') {
       respond(true);
       destroy();
@@ -122,32 +127,48 @@
       : 'top:0;left:0;right:128px;height:38px;cursor:grab');
     root.append(grip);
     grip.onpointerdown = event => {
-      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0 || dragging) return;
       event.preventDefault();
+      const preferred = {x,y,width,height};
       const start = host.getBoundingClientRect();
       dragging = true;
       updateOpacity();
       frame.style.pointerEvents = 'none';
       grip.setPointerCapture(event.pointerId);
       grip.onpointermove = next => {
-        if (next.pointerId !== event.pointerId) return;
+        if (!next.isTrusted || next.pointerId !== event.pointerId) return;
         const dx = next.clientX-event.clientX, dy = next.clientY-event.clientY;
         x = start.x;
         y = start.y;
         if (resize) {
-          width = clamp(start.width+dx,320,innerWidth-x-16);
-          height = clamp(start.height+dy,260,innerHeight-y-16);
+          // Keep a usable preferred size even when layout must fit a tiny tab.
+          width = clamp(start.width+dx,320,Math.max(320,innerWidth-x-16));
+          height = clamp(start.height+dy,260,Math.max(260,innerHeight-y-16));
         } else {
           x += dx;
           y += dy;
         }
         layout();
       };
-      grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = () => {
+      grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = end => {
+        if (!end.isTrusted || end.pointerId !== event.pointerId || !grip.onpointermove) return;
         dragging = false;
         updateOpacity();
         frame.style.pointerEvents = '';
         grip.onpointermove = null;
+        const box = end.type === 'pointerup' ? host.getBoundingClientRect() : null;
+        if (!box || ['x','y','width','height'].every(key=>box[key] === start[key])) {
+          ({x,y,width,height} = preferred);
+          layout();
+          return;
+        }
+        if (!chrome.runtime?.id) return;
+        // Persist the visible drop point, never overshoot or an automatic reflow.
+        x = box.x;
+        y = box.y;
+        const bounds = {x,y};
+        if (width !== undefined) Object.assign(bounds,{width,height});
+        chrome.runtime.sendMessage({placement:true,bounds}).catch(()=>{});
       };
     };
   }

@@ -29,7 +29,8 @@
 <input id="popupPosition" type="range" min="0" max="100" value="25" aria-describedby="positionHint" disabled>
 <output id="positionValue" for="popupPosition">25%</output>
 </div>
-<p class="muted" id="positionHint">New popups start this far from the left edge of the tab (default 25%). The popup shifts inward if needed to stay visible.</p>
+<p class="muted" id="positionHint">Default distance from the left edge. Moving or resizing a popup saves a layout for that site.</p>
+<div class="row"><span class="muted" id="forgetStatus" role="status"></span><button type="button" id="forgetPositions" disabled>Forget all site positions</button></div>
 <label for="inactiveOpacity">Inactive popup opacity</label>
 <div class="row">
 <input id="inactiveOpacity" type="range" min="10" max="100" value="30" aria-describedby="opacityHint" disabled>

@@ -35,6 +35,18 @@ test('popup position starts at 25%, saves independently and falls back on invali
   await page.evaluate(()=>chrome.storage.local.remove('popupPosition'));
 });
 
+test('clearing site placements leaves the default and unrelated preferences alone',async () => {
+  const reset = page.getByRole('button',{name:'Forget all site positions'});
+  const rect = {x:123,y:16};
+  const prefs = {popupPosition:44,inactiveOpacity:85};
+  await page.evaluate(data=>chrome.storage.local.set(data),{...prefs,'popupBounds:x.com':rect,'popupBounds:mail.google.com':rect});
+  assert.equal(await reset.count(),1);
+  await reset.click();
+  await page.waitForFunction(async()=>!Object.keys(await chrome.storage.local.get()).some(k=>k.startsWith('popupBounds:')));
+  assert.deepEqual(await page.evaluate(()=>chrome.storage.local.get(['popupPosition','inactiveOpacity'])),prefs);
+  await page.evaluate(()=>chrome.storage.local.remove(['popupPosition','inactiveOpacity']));
+});
+
 test('inactive popup opacity defaults to 30%, persists independently and rejects invalid storage',async () => {
   const slider = page.getByRole('slider',{name:'Inactive popup opacity'});
   await page.locator('#inactiveOpacity:enabled').waitFor();

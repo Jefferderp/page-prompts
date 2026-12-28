@@ -40,6 +40,24 @@ async function bindSlider(key, name) {
 }
 await Promise.all([bindSlider('popupPosition','position'), bindSlider('inactiveOpacity','opacity')]);
 
+const forget = $('#forgetPositions');
+forget.disabled = false;
+forget.onclick = async () => {
+  forget.disabled = true;
+  try {
+    const local = chrome.storage.local;
+    // Chrome added getKeys in 130.
+    const keys = local.getKeys ? await local.getKeys() : Object.keys(await local.get(null));
+    const sites = keys.filter(key=>key.startsWith('popupBounds:'));
+    if (sites.length) await local.remove(sites);
+    $('#forgetStatus').textContent = sites.length ? 'Site positions cleared.' : 'No saved positions.';
+  } catch {
+    $('#forgetStatus').textContent = 'Could not clear positions. Try again.';
+  } finally {
+    forget.disabled = false;
+  }
+};
+
 const controls = [...document.querySelectorAll('#parameters :is(input, select, textarea)')];
 for (const effort of efforts) $('#effort').add(new Option(effort, effort));
 function restoreControl(control) {

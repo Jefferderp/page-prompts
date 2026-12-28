@@ -50,6 +50,28 @@ chrome.commands.onCommand.addListener(command => {
   if (command === 'open-settings') chrome.runtime.openOptionsPage();
 });
 chrome.contextMenus.onClicked.addListener((info,tab) => open(tab,info.selectionText));
+
+// Storage is restricted to trusted contexts. Never accept a host or storage
+// key from a content script. Independent keys avoid cross-tab lost updates.
+async function placement(sender, bounds) {
+  if (sender.tab.incognito) return null;
+  const {hostname,protocol} = new URL(sender.url);
+  if (!hostname || !['http:','https:'].includes(protocol)) return null;
+  const key = `popupBounds:${hostname}`;
+  const saving = bounds !== undefined;
+  const value = saving ? bounds : (await chrome.storage.local.get(key))[key];
+  if (!value) return null;
+  const {x,y,width,height} = value;
+  if (![x,y].every(n => Number.isFinite(n) && n >= 0)) return null;
+  const rect = {x,y};
+  if (width !== undefined || height !== undefined) {
+    if (!(Number.isFinite(width) && width >= 320 && Number.isFinite(height) && height >= 260)) return null;
+    Object.assign(rect,{width,height});
+  }
+  if (saving) await chrome.storage.local.set({[key]:rect});
+  return rect;
+}
+
 chrome.runtime.onMessage.addListener((message,sender,respond) => {
   if (message?.take !== undefined) {
     const command = launches.get(message.take);
@@ -63,6 +85,10 @@ chrome.runtime.onMessage.addListener((message,sender,respond) => {
     return;
   }
   if (!sender.tab || sender.frameId !== 0) return;
+  if (message?.placement === true) {
+    placement(sender,message.bounds).then(respond,()=>respond(null));
+    return true;
+  }
   if (message === 'open') open(sender.tab,'',respond);
   else {
     const tweet = message?.tweet;

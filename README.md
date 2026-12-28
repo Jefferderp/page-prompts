@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, X post, or YouTub
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.8.1.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.8.1/page-prompts-1.8.1.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download the **[latest release](https://github.com/Jefferderp/page-prompts/releases/latest)** and extract the `page-prompts-<version>.zip` asset into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host.
 
@@ -16,7 +16,11 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light, **Catppuccin Mocha**, **Mocha Dusk** or **AMOLED** for dark. Your previous dark selection is preserved. Appearance changes save immediately without clearing the conversation.
 
-**Popup starting position** sets where the left edge of a new popup opens, measured across the full width of the tab. The default is **25%**. The slider saves immediately. Use 0% for the previous left-aligned layout or 100% to align right. The popup keeps a 16 px margin where possible. Changing this setting never moves an open popup.
+**Popup starting position** sets the default left edge for sites without a saved position. The slider saves immediately and defaults to **25%** of the tab width. Use 0% to align left or 100% to align right.
+
+Drag the title bar or resize the popup to save its layout for that hostname. New popups on the same host use your last adjustment, even after restarting Chrome. Existing popups stay put. Smaller windows temporarily constrain the layout to keep a 16 px margin where possible. **Forget all site positions** clears these overrides without changing the slider.
+
+Only sites you adjust are recorded in local extension storage: hostname, coordinates and, if resized, dimensions. Subdomains are separate. Paths, query strings and fragments aren't saved. Incognito tabs and local files skip site layouts.
 
 **Inactive popup opacity** defaults to **30%**. Each activation starts fully opaque, even if you keep reading the page. After you first hover over the popup or move keyboard focus into it, it fades only when both the pointer and keyboard focus are outside. Adjust the slider from 10% to 100% (no fading). The side panel stays opaque.
 
