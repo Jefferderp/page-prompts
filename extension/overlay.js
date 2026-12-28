@@ -1,0 +1,105 @@
+// Runs only on activation, in the top document's isolated world. Keep the
+// extension frame in a closed shadow root, outside the site's CSS and capture.
+(() => {
+  const existing = globalThis.pagePromptsOverlay;
+  if (existing?.host.isConnected) {
+    if (!existing.host.matches(':popover-open')) existing.host.showPopover();
+    return existing.token;
+  }
+  existing?.destroy();
+  // getRandomValues also works on HTTP pages.
+  const token = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  const host = document.createElement('div');
+  host.popover = 'manual';
+  const root = host.attachShadow({mode:'closed'});
+  const frame = document.createElement('iframe');
+  frame.src = chrome.runtime.getURL(`panel.html#${token}`);
+  frame.title = 'Page Prompts';
+  frame.allow = 'clipboard-write';
+  frame.style.cssText = 'display:block;width:100%;height:100%;border:0;color-scheme:light dark';
+  root.append(frame);
+  const style = new CSSStyleSheet();
+  style.replaceSync(`:host {all:initial!important;display:block!important;position:fixed!important;
+    visibility:hidden!important;pointer-events:none!important;
+    inset:auto!important;overflow:hidden!important;border-radius:18px!important;
+    box-shadow:0 0 0 1px #8885,0 8px 24px #0002,0 20px 75px #0004!important;}
+    :host::backdrop {background:transparent!important;pointer-events:none!important}`);
+  root.adoptedStyleSheets = [style];
+  let width = 780, height = 1080, x, y;
+  const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
+  function layout() {
+    const w = Math.min(width,Math.max(1,innerWidth-32));
+    const h = Math.min(height,Math.max(1,innerHeight-32));
+    const left = clamp(x ?? Math.round((innerWidth-w)/2), 16, innerWidth-w-16);
+    const top = clamp(y ?? Math.round((innerHeight-h)/2), 16, innerHeight-h-16);
+    const css = style.cssRules[0].style;
+    for (const [key,value] of Object.entries({left,top,width:w,height:h})) css.setProperty(key,`${value}px`,'important');
+  }
+  function onMessage(message,sender,respond) {
+    // tabs.sendMessage omits sender.frameId here. Match our extension and
+    // the exact random frame URL; the worker checks frameId on launch.
+    if (sender.id !== chrome.runtime.id || sender.url !== frame.src) return;
+    if (message === 'authorize') {
+      respond(true);
+    } else if (message === 'ready') {
+      const css = style.cssRules[0].style;
+      css.setProperty('visibility','visible','important');
+      css.setProperty('pointer-events','auto','important');
+      clearTimeout(mountTimeout);
+      respond(true);
+    } else if (message === 'close') {
+      respond(true);
+      destroy();
+    }
+  }
+  function destroy() {
+    clearTimeout(mountTimeout);
+    chrome.runtime.onMessage.removeListener(onMessage);
+    removeEventListener('resize',layout);
+    if (globalThis.pagePromptsOverlay?.host === host) delete globalThis.pagePromptsOverlay;
+    host.remove();
+  }
+  // Capture in the outer document: Chrome can drop pointer events as a
+  // cross-origin frame moves under the pointer. Leave the buttons uncovered.
+  for (const resize of [false,true]) {
+    const grip = document.createElement('div');
+    grip.title = resize ? 'Resize Page Prompts' : 'Drag to move';
+    grip.style.cssText = 'position:absolute;touch-action:none;user-select:none;' + (resize
+      ? 'bottom:0;right:0;width:20px;height:20px;cursor:nwse-resize'
+      : 'top:0;left:0;right:168px;height:52px;cursor:grab');
+    root.append(grip);
+    grip.onpointerdown = event => {
+      if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
+      event.preventDefault();
+      const start = host.getBoundingClientRect();
+      frame.style.pointerEvents = 'none';
+      grip.setPointerCapture(event.pointerId);
+      grip.onpointermove = next => {
+        if (next.pointerId !== event.pointerId) return;
+        const dx = next.clientX-event.clientX, dy = next.clientY-event.clientY;
+        x = start.x;
+        y = start.y;
+        if (resize) {
+          width = clamp(start.width+dx,320,innerWidth-x-16);
+          height = clamp(start.height+dy,260,innerHeight-y-16);
+        } else {
+          x += dx;
+          y += dy;
+        }
+        layout();
+      };
+      grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = () => {
+        frame.style.pointerEvents = '';
+        grip.onpointermove = null;
+      };
+    };
+  }
+  const mountTimeout = setTimeout(destroy,5000);
+  globalThis.pagePromptsOverlay = {host,token,destroy};
+  chrome.runtime.onMessage.addListener(onMessage);
+  addEventListener('resize',layout);
+  layout();
+  document.documentElement.append(host);
+  host.showPopover();
+  return token;
+})();

@@ -4,12 +4,21 @@ import {format} from './markdown.js';
 
 const $ = id => document.getElementById(id);
 const limit = 120000;
+const floating = window !== window.top;
+const tab = await chrome.tabs.getCurrent();
+let signalReady;
+// panel.html is frameable. Initialize only in a genuine side panel or in the
+// frame created by our isolated script for this specific document.
+if (floating) {
+  const {mount} = await import('./frame.js');
+  signalReady = tab && location.hash && await mount(tab.id);
+  if (!signalReady) throw new Error('Inactive frame');
+} else if (tab) throw new Error('Not a side panel');
+await import('./theme.js');
+document.body.hidden = false;
 let settings = await load();
 let source, pending, revision = 0, history = [];
-const windowId = (await chrome.windows.getCurrent()).id;
-const parent = new URLSearchParams(location.search).get('parent');
-const sourceWindow = parent ? Number(parent) : windowId;
-if (parent) $('keyHint').textContent = '1–9 selects · Ctrl/⌘ + Enter runs';
+const target = floating ? `tab:${tab.id}` : (await chrome.windows.getCurrent()).id;
 
 function state() {
   $('run').disabled = !!pending || !source || !settings.model;
@@ -36,16 +45,17 @@ function reset() {
   state();
 }
 
-async function readSource(tabId, selection, current) {
+async function readSource(tabId, selection, current, documentId) {
   if (selection?.trim()) return {title:'Selected text', kind:'Selection', text:selection};
-  const [frame] = await chrome.scripting.executeScript({target:{tabId}, files:['source.js']});
+  const target = documentId ? {tabId,documentIds:[documentId]} : {tabId};
+  const [frame] = await chrome.scripting.executeScript({target, files:['source.js']});
   if (current !== revision || !frame.result?.video) return frame.result;
   $('title').textContent = 'Looking for a transcript…';
   const [video] = await chrome.scripting.executeScript({target:{tabId,documentIds:[frame.documentId]}, files:['youtube.js']});
   return video.result;
 }
 
-async function capture({tabId, selection, url, run}) {
+async function capture({tabId, selection, url, run, documentId}) {
   const current = ++revision;
   source = null;
   reset();
@@ -58,7 +68,7 @@ async function capture({tabId, selection, url, run}) {
   window.scrollTo(0,0);
   let result;
   try {
-    result = await readSource(tabId, selection, current);
+    result = await readSource(tabId, selection, current, documentId);
     if (url && !selection && (await chrome.tabs.get(tabId)).url !== url) {
       result = {error:'Page changed. Activate Page Prompts again.'};
     }
@@ -186,18 +196,18 @@ document.addEventListener('keydown', event => {
   }
 });
 $('refresh').onclick = async () => {
-  const [tab] = await chrome.tabs.query({active:true,windowId:sourceWindow});
-  if (tab) capture({tabId:tab.id,url:tab.url});
+  const current = floating ? await chrome.tabs.get(tab.id) : (await chrome.tabs.query({active:true,windowId:target}))[0];
+  if (current) capture({tabId:current.id,url:current.url});
   else $('notice').textContent = 'The original window is closed. Activate Page Prompts on another page.';
 };
 
 async function launch() {
-  const command = await chrome.runtime.sendMessage({take:windowId});
+  const command = await chrome.runtime.sendMessage({take:target});
   if (command) capture(command);
 }
 configure();
 chrome.runtime.onMessage.addListener(message => {
-  if (message?.ready === windowId) launch();
+  if (message?.ready === target) launch();
 });
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings?.newValue) {
@@ -206,8 +216,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     settings = changes.settings.newValue;
     reset();
     configure();
-    if (parent && settings.mode === 'sidebar') window.close();
-    if (!parent && settings.mode === 'popup') window.close();
+    if (floating && settings.mode === 'sidebar') $('close').click();
+    if (!floating && settings.mode === 'popup') window.close();
   }
 });
+if (floating && !await signalReady()) throw new Error('Inactive frame');
 await launch();

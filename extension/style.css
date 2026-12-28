@@ -15,6 +15,19 @@
 }
 :root[data-theme="dark"] {color-scheme:dark}
 :root[data-theme="light"] {color-scheme:light}
+:root[data-theme="dusk"] {
+  color-scheme:dark;
+  --bg:#181825;
+  --paper:#11111b;
+  --tint:#1e1e2e;
+  --accent:#b4befe;
+}
+:root[data-theme="amoled"] {
+  color-scheme:dark;
+  --bg:#000;
+  --paper:#000;
+  --tint:#181825;
+}
 * {box-sizing:border-box}
 [hidden] {display:none!important}
 body {margin:0; color:var(--ink); background:var(--bg); font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere}

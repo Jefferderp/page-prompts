@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.4.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.4.0/page-prompts-1.4.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.5.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.5.0/page-prompts-1.5.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -12,13 +12,13 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 ## Appearance
 
-**Settings → Theme** defaults to **Auto (system)**. Choose **Dark (Catppuccin Mocha)** or **Light (Catppuccin Latte)** to override the system. This preference saves immediately and updates Settings, the popup and the side panel without clearing the conversation. Gmail and YouTube buttons still match the host page.
+**Settings → Theme** defaults to **Auto (system)**. Choose **Dark (Catppuccin Mocha)**, **Mocha Dusk** (deeper Mocha surfaces and lavender accents), **AMOLED** (true black), or **Light (Catppuccin Latte)** to override the system. This preference saves immediately and updates Settings, the popup and the side panel without clearing the conversation. Gmail and YouTube buttons still match the host page.
 
 ## On activation
 
 **New in 1.2:** Activating Page Prompts immediately sends the source to your configured endpoint, including after upgrading. Simply visiting a page, switching tabs or opening Settings does not.
 
-- **Display → Floating popup** (default) opens a separate 780 × 1080 Chrome window, capped to the original browser window’s dimensions. Activate again in the same browser window to reuse the popup at its current size. Choose **Side panel** to dock results instead.
+- **Display → In-tab popup** (default) floats over the page without opening another window. It starts centered at up to 780 × 1080, with a 16 px margin. Drag the title to move it or the lower-right grip to resize it. Activating again in the same document reuses its position and size. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
 - **Action → Run first preset** (default) runs **Summarize** unless you changed the preset order. Choose **Preview first** to review sensitive content before sending. Save changes to apply your choices.
 
 ## Connection
@@ -53,7 +53,7 @@ Click **■ Stop generating** at the lower right to cancel and keep the partial 
 
 **Summarize** asks for an overview followed by supporting details, with no fixed bullet limit. It asks for decisions and open questions in email threads. The new wording applies automatically if you kept the original name and instructions. Edited, renamed or removed presets stay as you left them.
 
-The popup or panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** previews the active tab in the original browser window without sending, where access is already granted. A new capture or saving the settings form clears the conversation. Changing only the theme does not. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
+The popup or panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** previews the popup’s own page (or the active tab for the side panel) without sending, where access is already granted. A new capture or saving the settings form clears the conversation. Changing only the theme does not. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
 
 ## Keyboard shortcuts
 
@@ -72,7 +72,7 @@ On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard sh
 
 ## Privacy and permissions
 
-- No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer.
+- No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer. The in-tab UI runs in an extension frame, isolated from the page. Only `panel.html` is web-accessible; the frame checks in with the injected script before loading settings. As with any overlay, the host page can obscure or remove it. Use the side panel if you prefer browser-owned UI.
 - With the default action, activation contacts your configured model server immediately. In **Preview first**, only **Run** or **Send** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
 - `activeTab` and `scripting` read ordinary pages on demand. Permanent access to `www.youtube.com` and `mail.google.com` supports the buttons. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
 
@@ -84,7 +84,7 @@ Manifest V3, JavaScript, no build step. The local Markdown lexer is [Marked 18.4
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.4.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.5.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.

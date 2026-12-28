@@ -8,24 +8,6 @@ chrome.runtime.onInstalled.addListener(() => {
 });
 
 const panelURL = chrome.runtime.getURL('panel.html');
-const opening = new Map();
-async function showPopup(windowId) {
-  const url = `${panelURL}?parent=${windowId}`;
-  // Without the tabs permission Chrome omits tab URLs, even for our own UI.
-  const views = await chrome.runtime.getContexts({contextTypes:['TAB'],documentUrls:[url]});
-  const windows = await chrome.windows.getAll({windowTypes:['popup']});
-  const existing = windows.find(w => views.some(view => view.windowId === w.id));
-  if (existing) {
-    if (existing.state === 'minimized') await chrome.windows.update(existing.id,{state:'normal'});
-    return chrome.windows.update(existing.id,{focused:true});
-  }
-  const parent = await chrome.windows.get(windowId);
-  const width = Math.min(780, parent.width);
-  const height = Math.min(1080, parent.height);
-  return chrome.windows.create({url, type:'popup', focused:true, width, height,
-    left:parent.left + Math.floor((parent.width - width) / 2),
-    top:parent.top + Math.floor((parent.height - height) / 2)});
-}
 
 const launches = new Map();
 function open(tab, selection = '', respond = () => {}) {
@@ -41,17 +23,19 @@ function open(tab, selection = '', respond = () => {}) {
 }
 async function show(tab, selection, settings) {
   if (!tab || tab.url?.startsWith(panelURL)) return;
-  const parent = tab.windowId;
   const sidebar = settings?.mode === 'sidebar';
-  let target = parent;
+  const target = sidebar ? tab.windowId : `tab:${tab.id}`;
+  let token, documentId;
   if (sidebar) {
-    await chrome.sidePanel.open({windowId:parent});
+    await chrome.sidePanel.open({windowId:tab.windowId});
   } else {
-    if (!opening.has(parent)) opening.set(parent, showPopup(parent).finally(() => opening.delete(parent)));
-    target = (await opening.get(parent)).id;
+    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},files:['overlay.js']});
+    if (!frame.result) throw new Error('Cannot mount overlay');
+    token = frame.result;
+    documentId = frame.documentId;
   }
   // An initial check and a notification can race. Only one can claim the launch.
-  const command = {tabId:tab.id, url:tab.url, selection:selection.slice(0,120001),
+  const command = {tabId:tab.id, url:tab.url, selection:selection.slice(0,120001), token, documentId,
     run:!!settings?.model && (settings.activation ?? 'run') === 'run', sidebar};
   launches.set(target,command);
   setTimeout(() => { if (launches.get(target) === command) launches.delete(target); }, 15000);
@@ -66,9 +50,11 @@ chrome.contextMenus.onClicked.addListener((info,tab) => open(tab,info.selectionT
 chrome.runtime.onMessage.addListener((message,sender,respond) => {
   if (message?.take !== undefined) {
     const command = launches.get(message.take);
-    if (!command || sender.frameId > 0) return respond(null);
-    if (command.sidebar ? sender.url !== panelURL :
-        sender.tab?.windowId !== message.take || !sender.url?.startsWith(`${panelURL}?parent=`)) return respond(null);
+    if (!command) return respond(null);
+    if (command.sidebar) {
+      if (sender.frameId > 0 || sender.tab || sender.url !== panelURL) return respond(null);
+    } else if (!(sender.frameId > 0) || sender.tab?.id !== command.tabId ||
+        sender.url !== `${panelURL}#${command.token}`) return respond(null);
     launches.delete(message.take);
     respond(command);
     return;
@@ -78,3 +64,4 @@ chrome.runtime.onMessage.addListener((message,sender,respond) => {
   return true;
 });
 chrome.windows.onRemoved.addListener(id => launches.delete(id));
+chrome.tabs.onRemoved.addListener(id => launches.delete(`tab:${id}`));

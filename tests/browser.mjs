@@ -53,6 +53,7 @@ ctx.on('weberror', e => errors.push(e.error().message));
 const keys = (...args) => execFileSync('xdotool',['key',...args]);
 try {
   const worker = ctx.serviceWorkers()[0] || await ctx.waitForEvent('serviceworker');
+  console.log('Testing',ext,await worker.evaluate(()=>chrome.runtime.getManifest().version));
   const root = new URL(worker.url()).origin === 'null' ? worker.url().split('/').slice(0,3).join('/') : new URL(worker.url()).origin;
   const options = await ctx.newPage();
   await options.goto(root+'/options.html');
@@ -103,7 +104,7 @@ try {
   assert.equal(await options.inputValue('#stop'),' END\n###');
   console.log('PASS options + host permission + parameter validation and persistence');
   const page = await ctx.newPage();
-  await page.route('**/*',route => route.fulfill({contentType:'text/html',body:`
+  await page.route('https://mail.google.com/**',route => route.fulfill({contentType:'text/html',body:`
     <style>[role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
     <div class="G-atb"><div role="toolbar" gh="mtb">
       <div class="G-Ni"><button>Back</button><button>Archive</button></div>
@@ -162,15 +163,21 @@ try {
   assert.equal(requests.length,0);
   const popups = () => worker.evaluate(() => chrome.windows.getAll({windowTypes:['popup']}));
   assert.equal((await popups()).length,0);
-  const opened = ctx.waitForEvent('page');
+  const frameIn = async tab => {
+    const isPopup = frame => frame.url().startsWith(root+'/panel.html#');
+    return tab.frames().find(isPopup) || tab.waitForEvent('framenavigated',isPopup);
+  };
+  const tabCount = ctx.pages().length;
   await icon.click();
-  const popup = await opened;
-  assert.equal((await popups()).length,1,'one floating popup');
-  const firstPopup = (await popups())[0];
+  let popup = await frameIn(page);
+  assert.equal((await popups()).length,0,'no OS popup');
+  assert.equal(ctx.pages().length,tabCount,'no new tab');
+  const bounds = async frame => (await frame.frameElement()).boundingBox();
+  const firstPopup = await bounds(popup);
   assert.equal(firstPopup.width,780);
-  assert.equal(firstPopup.height,900,'height capped to the parent window');
+  assert.equal(firstPopup.height,await page.evaluate(()=>innerHeight-32),'height capped to viewport');
   await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
-  await popup.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
   assert.equal(await popup.locator('#stop').getAttribute('aria-keyshortcuts'),null);
   const checkStop = d => {
     const button = d.querySelector('#stop');
@@ -185,7 +192,8 @@ try {
   assert.ok(await popup.evaluate(`(${checkStop})(document)`),'lower-right stop chip in popup');
   await popup.waitForSelector('#follow:visible');
   assert.equal(requests.length,1,'exactly one automatic request');
-  const panel = fn => options.evaluate(`(${fn})(chrome.extension.getViews().find(v => v.location.pathname==='/panel.html')?.document)`);
+  const panel = fn => popup ? popup.evaluate(`(${fn})(document)`) :
+    options.evaluate(`(${fn})(chrome.extension.getViews().find(v => v.location.pathname==='/panel.html')?.document)`);
   const waitPanel = async fn => {
     for (let i=0; i<60; i++) {
       if (await panel(fn)) return;
@@ -223,18 +231,22 @@ try {
   stream = {};
   await panel(d => d.querySelector('#run').click());
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
-  await popup.emulateMedia({colorScheme:'light'});
+  await page.emulateMedia({colorScheme:'light'});
   await expectTheme(popup,mocha);
   const shadow = () => popup.locator('#stop').evaluate(el=>getComputedStyle(el).boxShadow);
   const darkShadow = await shadow();
-  await popup.emulateMedia({colorScheme:'dark'});
+  await page.emulateMedia({colorScheme:'dark'});
   await options.selectOption('#theme','light');
   await expectTheme(popup,latte);
   assert.notEqual(await shadow(),darkShadow);
   await options.selectOption('#theme','auto');
   await expectTheme(popup,mocha);
-  await popup.emulateMedia({colorScheme:'light'});
+  await page.emulateMedia({colorScheme:'light'});
   await expectTheme(popup,latte);
+  for (const [name,bg] of [['dusk','rgb(24, 24, 37)'],['amoled','rgb(0, 0, 0)']]) {
+    await options.selectOption('#theme',name);
+    await expectTheme(popup,bg);
+  }
   assert.ok(await panel(checkStop),'theme switch keeps the stream running');
   console.log('PASS Auto follows the system, explicit themes persist and update mid-stream');
   stream.push(markdown[1]);
@@ -269,7 +281,8 @@ try {
   await page.goto('https://www.youtube.com/watch?v=q123');
   stream = {};
   await icon.click();
-  await waitPanel(d => d.querySelector('#text').textContent==='Test transcript');
+  popup = await frameIn(page);
+  await waitPanel(d => d.querySelector('#text')?.textContent==='Test transcript');
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
   stream.push(markdown.slice(1).join(''));
   await waitPanel(d=>d.querySelector('.output')?.textContent.includes('unsafe'));
@@ -286,7 +299,7 @@ try {
   await popup.getByRole('button',{name:'Copy',exact:true}).click();
   assert.equal(await popup.evaluate(()=>window.copied),markdown.join(''));
   console.log('PASS live Markdown for both APIs, safe links, inert HTML/media and raw copy');
-  assert.equal((await popups()).length,1);
+  assert.equal((await popups()).length,0);
   assert.equal(requests.length,4);
   assert.match(requests.at(-1).body.input[0].content,/^Summarize/);
   assert.match(requests.at(-1).body.input[1].content,/Test transcript/);
@@ -313,7 +326,8 @@ try {
   await expectTheme(options,mocha);
   await options.click('#save');
   await options.locator('#status').getByText('Saved').waitFor();
-  await options.waitForFunction(async () => !(await chrome.windows.getAll({windowTypes:['popup']})).length);
+  if (!popup.isDetached()) await page.waitForEvent('framedetached',f=>f===popup);
+  popup = null;
   await page.bringToFront();
   await page.route('https://article.test/**',route=>route.fulfill({contentType:'text/html',body:'<article>The ducks have arrived.</article><aside>Ads</aside>'}));
   await page.goto('https://article.test/news');
@@ -438,23 +452,64 @@ try {
   await page.bringToFront();
   await page.goto('https://article.test/news');
   const parentHeight = await page.evaluate(async () => Math.min(1200, screen.availHeight));
-  const parentWindow = await options.evaluate(async height => chrome.windows.update((await chrome.windows.getCurrent()).id, {height}), parentHeight);
-  const next = ctx.waitForEvent('page');
+  await options.evaluate(async height => chrome.windows.update((await chrome.windows.getCurrent()).id, {height}), parentHeight);
   keys('alt+p');
-  const floating = await next;
+  const floating = await frameIn(page);
   await floating.waitForSelector('#follow:visible');
-  assert.equal((await popups())[0].height,Math.min(parentWindow.height,1080));
+  const initial = await bounds(floating);
+  assert.equal(initial.height,Math.min(await page.evaluate(()=>innerHeight-32),1080));
+  assert.equal((await popups()).length,0);
   assert.equal(requests.length,before+2);
   assert.match(requests.at(-1).body.messages[1].content,/The ducks have arrived/);
   assert.equal(await floating.innerText('#run'),'Run again');
-  await floating.reload();
-  await floating.waitForFunction(()=>document.querySelector('#preset').options.length===2);
+  const drag = async (locator,dx,dy) => {
+    const box = await locator.boundingBox();
+    const x = box.x+box.width/2, y = box.y+box.height/2;
+    await page.mouse.move(x,y);
+    await page.mouse.down();
+    await page.mouse.move(x+dx,y+dy,{steps:6});
+    await page.mouse.up();
+    await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+  };
+  await drag(floating.locator('header h1'),-90,0);
+  const moved = await bounds(floating);
+  assert.equal(moved.x,initial.x-90);
+  await drag(floating.locator('#resize'),-110,-140);
+  const resized = await bounds(floating);
+  assert.equal(resized.height,moved.height-140);
+  assert.equal(resized.width,moved.width-110);
   await floating.click('#refresh');
   await floating.waitForSelector('#preview:visible');
   assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
+  assert.equal(requests.length,before+2,'manual preview must not replay a launch');
+  await page.evaluate(()=>getSelection().selectAllChildren(document.querySelector('article')));
+  keys('alt+p');
+  await floating.waitForSelector('#follow:visible');
+  assert.equal(await floating.textContent('#kind'),'Selection');
+  assert.deepEqual(await bounds(floating),resized);
+  assert.equal(requests.length,before+3);
+  console.log('PASS in-tab launch, drag, resize, manual preview and reuse');
+  const other = await ctx.newPage();
+  await other.route('http://news.test/**',route=>route.fulfill({contentType:'text/html',
+    headers:{'Content-Security-Policy':"default-src 'none'; frame-src 'none'"},body:'<article>Other article</article>'}));
+  await other.goto('http://news.test/');
+  keys('alt+p');
+  const another = await frameIn(other);
+  await another.waitForSelector('#follow:visible');
+  assert.equal(await another.textContent('#text'),'Other article');
+  assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
+  assert.equal((await popups()).length,0);
+  const detached = other.waitForEvent('framedetached',f=>f===another);
+  await another.click('#close');
+  await detached;
+  await other.close();
+  await page.bringToFront();
+  assert.equal(await floating.innerText('#run'),'Run again');
+  await page.reload();
   await delay(250);
-  assert.equal(requests.length,before+2,'reload and manual source preview must not replay a launch');
-  console.log('PASS popup shortcut, source window, reload and no replay');
+  assert.equal(page.frames().length,1);
+  assert.equal(requests.length,before+4,'reload does not replay the prompt');
+  console.log('PASS tab isolation, close, navigation and no replay');
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();

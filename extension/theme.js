@@ -4,7 +4,7 @@ const picker = document.getElementById('theme');
 const status = document.getElementById('themeStatus');
 
 function apply(value) {
-  root.dataset.theme = value === 'dark' || value === 'light' ? value : 'auto';
+  root.dataset.theme = ['dark','light','dusk','amoled'].includes(value) ? value : 'auto';
   if (picker) picker.value = root.dataset.theme;
 }
 

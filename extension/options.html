@@ -9,6 +9,8 @@
 <select id="theme" aria-describedby="themeStatus" disabled>
 <option value="auto">Auto (system)</option>
 <option value="dark">Dark (Catppuccin Mocha)</option>
+<option value="dusk">Mocha Dusk</option>
+<option value="amoled">AMOLED</option>
 <option value="light">Light (Catppuccin Latte)</option>
 </select>
 </section>
@@ -16,9 +18,10 @@
 <section>
 <h2>On activation</h2>
 <div class="pair">
-<label>Display<select id="mode"><option value="popup">Floating popup</option><option value="sidebar">Side panel</option></select></label>
+<label>Display<select id="mode"><option value="popup">In-tab popup</option><option value="sidebar">Side panel</option></select></label>
 <label>Action<select id="activation"><option value="run">Run first preset</option><option value="preview">Preview first</option></select></label>
 </div>
+<p class="hint">You can drag and resize the popup within the source tab. It opens there instead of in a separate window.</p>
 <p class="hint" id="behavior"></p>
 </section>
 <section>

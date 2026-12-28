@@ -1,0 +1,7 @@
+.floating header {position:sticky; top:0; z-index:2; background:var(--bg); padding:10px 0; margin:-10px 0 6px; border-bottom:1px solid var(--line)}
+.floating header {user-select:none}
+.floating #resize {position:fixed; right:0; bottom:0; width:19px; height:19px; cursor:nwse-resize; touch-action:none; z-index:2}
+.floating #resize::after {content:''; position:absolute; inset:0 7px 7px 0; background:repeating-linear-gradient(135deg,transparent 0 3px,var(--dim) 3px 5px); clip-path:polygon(100% 0,100% 100%,0 100%)}
+.floating #close {display:grid; place-items:center; padding:7px; color:var(--ink)}
+.floating #close:hover {color:var(--warn)}
+html:has(.floating) {overscroll-behavior:contain; scroll-padding-top:60px}

@@ -9,7 +9,7 @@ version = json.loads((source / 'manifest.json').read_text())['version']
 archive = root / 'dist' / f'page-prompts-{version}.zip'
 archive.parent.mkdir(exist_ok=True)
 files = '''manifest.json worker.js settings.js api.js source.js embed.js youtube.js
-markdown.js marked.esm.js marked-LICENSE.txt theme.js
+overlay.js frame.js frame.css markdown.js marked.esm.js marked-LICENSE.txt theme.js
 options.html options.js panel.html panel.js style.css icon16.png icon32.png icon48.png icon128.png'''.split()
 with ZipFile(archive, 'w') as z:
     for name in sorted(files):
