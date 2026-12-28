@@ -7,7 +7,7 @@
   if (existing?.host.isConnected) {
     if (!existing.host.matches(':popover-open')) existing.host.showPopover();
     existing.resetOpacity();
-    return existing.token;
+    return {reused:true};
   }
   existing?.destroy();
   // getRandomValues also works on HTTP pages.
@@ -49,13 +49,13 @@
     const fade = engaged && !focused && !dragging;
     style.cssRules[1].style.setProperty('opacity',String(fade ? inactive : 1),'important');
   }
-  let width, height = 1080, x, y;
+  let width, height = 1080, x = 16, y;
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
   function layout() {
     const initial = clamp(Math.floor(innerWidth/3)-24,400,780);
     const w = Math.min(width ?? initial,Math.max(1,innerWidth-32));
     const h = Math.min(height,Math.max(1,innerHeight-32));
-    const left = clamp(x ?? innerWidth-w-16, 16, innerWidth-w-16);
+    const left = clamp(x, 16, innerWidth-w-16);
     const top = clamp(y ?? Math.round((innerHeight-h)/2), 16, innerHeight-h-16);
     const css = style.cssRules[0].style;
     for (const [key,value] of Object.entries({left,top,width:w,height:h})) css.setProperty(key,`${value}px`,'important');
@@ -161,7 +161,7 @@
     if (!host.matches(':popover-open')) destroy();
   },{signal:lifetime.signal});
   addEventListener('pagehide',destroy,{signal:lifetime.signal});
-  globalThis.pagePromptsOverlay = {host,token,destroy,resetOpacity};
+  globalThis.pagePromptsOverlay = {host,destroy,resetOpacity};
   chrome.runtime.onMessage.addListener(onMessage);
   addEventListener('resize',layout);
   // Includes pushState and replaceState without patching the page's History API.
@@ -171,5 +171,5 @@
   layout();
   document.documentElement.append(host);
   host.showPopover();
-  return token;
+  return {token};
 })();

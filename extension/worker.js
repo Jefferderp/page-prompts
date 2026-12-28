@@ -33,8 +33,11 @@ async function show(tab, selection, settings) {
     const files = ['overlay.js'];
     if (/^https:\/\/(mail\.google\.com|www\.youtube\.com)\//.test(tab.url)) files.unshift('embed.js');
     const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},files});
-    if (!frame.result) throw new Error('Cannot mount overlay');
-    token = frame.result;
+    // Only the activation that mounted the popup can queue a capture. A
+    // second click during startup must also leave the pending launch alone.
+    if (frame.result?.reused) return;
+    if (!frame.result?.token) throw new Error('Cannot mount overlay');
+    token = frame.result.token;
     documentId = frame.documentId;
   }
   // An initial check and a notification can race. Only one can claim the launch.

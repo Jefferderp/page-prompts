@@ -83,7 +83,7 @@ async function capture({tabId, selection, url, run, documentId}) {
   try {
     result = await readSource(tabId, selection, current, documentId);
     if (url && !selection && (await chrome.tabs.get(tabId)).url !== url) {
-      result = {error:'Page changed. Activate Page Prompts again.'};
+      result = {error:'Page changed. Click “Use current tab” to refresh the source.'};
     }
   } catch {
     result = null;
@@ -226,7 +226,7 @@ chrome.runtime.onMessage.addListener(message => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings?.newValue) {
     ++revision;
-    if (!source) $('title').textContent = 'Activate Page Prompts on a page or selection to begin.';
+    if (!source) $('title').textContent = floating ? 'Click “Use current tab” to refresh the source.' : 'Activate Page Prompts on a page or selection to begin.';
     settings = changes.settings.newValue;
     reset();
     configure();

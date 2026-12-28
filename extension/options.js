@@ -75,7 +75,8 @@ function refresh() {
   status.textContent = '';
   const name = list.querySelector('.name')?.value.trim() || 'First preset';
   $('#behavior').textContent = $('#activation').value === 'run'
-    ? `“${name}” runs immediately. Activating Page Prompts sends the selected text or page content, including open emails, to your endpoint.`
+    ? `“${name}” runs immediately, sending the selection or page content, including open emails, to your endpoint.` +
+      ($('#mode').value === 'popup' ? ' Activating an open popup does not send it again.' : '')
     : 'Review the source, then run a preset or send a question. Nothing goes to your endpoint until you submit.';
   $('#chatOnly').hidden = $('#chatOnly').disabled = $('#api').value !== 'chat';
   const custom = controls.some(c => !c.matches(':disabled') && c.value !== '');

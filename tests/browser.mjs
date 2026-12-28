@@ -105,7 +105,7 @@ try {
   console.log('PASS options + host permission + parameter validation and persistence');
   const page = await ctx.newPage();
   await page.route('https://mail.google.com/**',route => route.fulfill({contentType:'text/html',body:`
-    <style>[role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
+    <style>.G-atb {margin-left:440px} [role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
     <div class="G-atb"><div role="toolbar" gh="mtb">
       <div class="G-Ni"><button>Back</button><button>Archive</button></div>
       <div class="G-Ni"><div role="button" class="nf" aria-label="More">⋮</div></div>
@@ -127,9 +127,11 @@ try {
     return tab.frames().find(isPopup) || tab.waitForEvent('framenavigated',isPopup);
   };
   const first = await frameIn(page);
+  await first.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
+  await page.keyboard.press('Escape');
+  assert.equal(await first.locator('#stop').getAttribute('aria-keyshortcuts'),null);
   await first.waitForSelector('#send:visible');
   assert.equal(requests.length,1);
-  requests.length = 0; // test the site button rerun separately
   for (const [background, ink] of [['#303134','rgb(227, 227, 227)'], ['#f6f8fc','rgb(68, 71, 70)']]) {
     await toolbar.evaluate((row, bg) => {
       row.style.cssText = `background:${bg};color:#202124`;
@@ -173,9 +175,12 @@ try {
   await icon.evaluate(button => button.click());
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await delay(200);
-  assert.equal(requests.length,0);
+  assert.equal(requests.length,1);
   assert.equal((await popups()).length,0);
   await icon.click();
+  await delay(300);
+  assert.equal(requests.length,1,'clicking the site button must not regenerate a completed response');
+
   let popup = await frameIn(page);
   assert.equal(popup,first);
   assert.equal((await popups()).length,0,'no OS popup');
@@ -184,12 +189,10 @@ try {
   const firstPopup = await bounds(popup);
   const width = await page.evaluate(()=>innerWidth);
   assert.equal(firstPopup.width,Math.min(780,Math.max(400,Math.floor(width/3)-24)));
-  assert.equal(firstPopup.x + firstPopup.width, width-16);
-  assert.ok(firstPopup.x + firstPopup.width/2 > width*2/3);
+  assert.equal(firstPopup.x,16,'open with a 16px left gutter');
+  assert.ok(firstPopup.x + firstPopup.width/2 < width/3);
   assert.equal(firstPopup.height,await page.evaluate(()=>innerHeight-32),'height capped to viewport');
-  await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
-  await page.keyboard.press('Escape');
-  assert.equal(await popup.locator('#stop').getAttribute('aria-keyshortcuts'),null);
+
   const checkStop = d => {
     const button = d.querySelector('#stop');
     const box = button.getBoundingClientRect();
@@ -200,7 +203,7 @@ try {
       Math.abs(d.documentElement.clientWidth - box.right - 16) <= 1 &&
       Math.abs(d.defaultView.innerHeight - box.bottom - 16) <= 1;
   };
-  assert.ok(await popup.evaluate(`(${checkStop})(document)`),'lower-right stop chip in popup');
+
   await popup.waitForSelector('#follow:visible');
   assert.equal(requests.length,1,'exactly one automatic request');
   assert.equal(await popup.isVisible('#preset'),false);
@@ -220,9 +223,10 @@ try {
   // Playwright's frame.hover skips the outer document for cross-process frames.
   const moveMouse = (x,y) => execFileSync('xdotool',['mousemove',String(x),String(y)]);
   const origin = await page.evaluate(()=>({x:screenX,y:screenY+outerHeight-innerHeight}));
-  const away = () => moveMouse(origin.x+20,origin.y+50);
+  const away = () => moveMouse(origin.x+width-40,origin.y+50);
+  const clickOutside = () => page.mouse.click(width-40,100);
   away();
-  await page.mouse.click(20,20);
+  await clickOutside();
   await delay(300);
   const host = page.locator('html > [popover]:popover-open');
   assert.equal(await host.evaluate(el=>getComputedStyle(el).opacity),'1','untouched popup stays opaque');
@@ -237,7 +241,7 @@ try {
   await delay(300);
   await expectOpacity(1);
   assert.equal(await popup.inputValue('#question'),'draft');
-  await page.mouse.click(20,20);
+  await clickOutside();
   await expectOpacity(.3);
   const setOpacity = value => options.locator('#inactiveOpacity').evaluate((slider,v)=>{
     slider.value = v;
@@ -249,6 +253,8 @@ try {
   await expectOpacity(1);
   await setOpacity(30);
   await expectOpacity(.3);
+  keys('alt+p');
+  await expectOpacity(1);
   assert.equal(await popup.inputValue('#question'),'draft');
   await popup.fill('#question','');
   console.log('PASS compact header and inactive opacity, hover, typing and live preference changes');
@@ -299,6 +305,13 @@ try {
   await popup.waitForSelector('#preset:visible');
   await popup.click('#run');
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
+  assert.ok(await panel(checkStop),'lower-right stop chip in popup');
+  const originalStream = stream.push;
+  await icon.click();
+  keys('alt+p');
+  await delay(300);
+  assert.equal(requests.length,3,'repeated activation must leave the original stream running');
+  assert.equal(stream.push,originalStream);
   await page.emulateMedia({colorScheme:'light'});
   await expectTheme(popup,mocha);
   const shadow = () => popup.locator('#stop').evaluate(el=>getComputedStyle(el).boxShadow);
@@ -571,11 +584,11 @@ try {
   keys('Tab');
   await floating.waitForFunction(()=>document.hasFocus() && document.activeElement.matches(':focus-visible'));
   await expectOpacity(1);
-  await page.mouse.click(20,20);
+  await clickOutside();
   await expectOpacity(.3);
   console.log('PASS keyboard-only first focus and blur');
   const initial = await bounds(floating);
-  assert.ok(initial.x>=await page.evaluate(()=>innerWidth*2/3-16));
+  assert.equal(initial.x,16);
   assert.equal(initial.height,Math.min(await page.evaluate(()=>innerHeight-32),1080));
   assert.equal((await popups()).length,0);
   assert.equal(requests.length,before+2);
@@ -590,9 +603,9 @@ try {
     await page.mouse.up();
     await page.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
   };
-  await drag(floating.locator('header h1'),-90,0);
+  await drag(floating.locator('header h1'),90,0);
   const moved = await bounds(floating);
-  assert.equal(moved.x,initial.x-90);
+  assert.equal(moved.x,initial.x+90);
   await drag(floating.locator('#resize'),-110,-140);
   const resized = await bounds(floating);
   assert.equal(resized.height,moved.height-140);
@@ -607,14 +620,18 @@ try {
   assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
   assert.equal(requests.length,before+2,'manual preview must not replay a launch');
   away();
-  await page.mouse.click(20,20);
+  await clickOutside();
   await expectOpacity(.3);
   await page.evaluate(()=>getSelection().selectAllChildren(document.querySelector('article')));
   keys('alt+p');
-  await floating.waitForSelector('#send:visible');
   await expectOpacity(1);
-  assert.equal(await floating.textContent('#kind'),'Selection');
   assert.deepEqual(await bounds(floating),resized);
+  assert.ok(await floating.isVisible('#preset'));
+  assert.equal(requests.length,before+2,'reactivation preserves manual preview');
+  await floating.click('#refresh');
+  await floating.waitForFunction(()=>document.querySelector('#kind').textContent==='Selection');
+  await floating.click('#run');
+  await floating.waitForSelector('#send:visible');
   assert.equal(requests.length,before+3);
   console.log('PASS in-tab launch, drag, resize, manual preview and reuse');
   const other = await ctx.newPage();
