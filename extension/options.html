@@ -1,8 +1,17 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Page Prompts · Settings</title><link rel="icon" href="icon32.png"><link rel="stylesheet" href="style.css"><script type="module" src="options.js"></script></head>
+<title>Page Prompts · Settings</title><link rel="icon" href="icon32.png"><link rel="stylesheet" href="style.css">
+<script type="module" src="theme.js"></script><script type="module" src="options.js"></script></head>
 <body class="options"><main>
 <header class="row"><img src="icon48.png" width="36" alt=""><h1>Page Prompts</h1><span class="muted">Settings</span></header>
+<section class="appearance">
+<div><h2><label for="theme">Theme</label></h2><p class="muted" id="themeStatus" role="status">Saves immediately</p></div>
+<select id="theme" aria-describedby="themeStatus" disabled>
+<option value="auto">Auto (system)</option>
+<option value="dark">Dark (Catppuccin Mocha)</option>
+<option value="light">Light (Catppuccin Latte)</option>
+</select>
+</section>
 <form autocomplete="off">
 <section>
 <h2>On activation</h2>

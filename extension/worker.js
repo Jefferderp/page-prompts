@@ -20,8 +20,8 @@ async function showPopup(windowId) {
     return chrome.windows.update(existing.id,{focused:true});
   }
   const parent = await chrome.windows.get(windowId);
-  const width = Math.min(520, parent.width);
-  const height = Math.min(720, parent.height);
+  const width = Math.min(780, parent.width);
+  const height = Math.min(1080, parent.height);
   return chrome.windows.create({url, type:'popup', focused:true, width, height,
     left:parent.left + Math.floor((parent.width - width) / 2),
     top:parent.top + Math.floor((parent.height - height) / 2)});

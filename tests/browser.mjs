@@ -58,6 +58,20 @@ try {
   await options.goto(root+'/options.html');
   await options.evaluate(async () => chrome.windows.update((await chrome.windows.getCurrent()).id, {width:1200,height:900}));
   assert.equal(await options.locator('.name').inputValue(), 'Summarize');
+  const latte = 'rgb(239, 241, 245)', mocha = 'rgb(30, 30, 46)';
+  const expectTheme = (view, bg) => view.waitForFunction(color => getComputedStyle(document.body).backgroundColor === color, bg);
+  assert.equal(await options.locator('#theme').count(),1);
+  assert.equal(await options.inputValue('#theme'),'auto');
+  await options.emulateMedia({colorScheme:'dark'});
+  await expectTheme(options,mocha);
+  await options.emulateMedia({colorScheme:'light'});
+  await expectTheme(options,latte);
+  await options.selectOption('#theme','dark');
+  await expectTheme(options,mocha);
+  await options.reload();
+  await options.locator('.name').waitFor();
+  await expectTheme(options,mocha);
+  assert.equal(await options.inputValue('#theme'),'dark');
   const summary = await options.inputValue('.prompt');
   assert.match(summary, /^Summarize the /);
   await options.fill('#base',base);
@@ -74,6 +88,7 @@ try {
   await options.selectOption('#effort','medium');
   await options.fill('#seed','0');
   await options.fill('#stop',' END\n###');
+  assert.equal(await options.locator('#stop').evaluate(el => getComputedStyle(el).position),'static','stop sequences stays in the settings form');
   await options.click('#add');
   await options.locator('.name').last().fill('Outline');
   await options.locator('.prompt').last().fill('Make an outline.');
@@ -151,7 +166,9 @@ try {
   await icon.click();
   const popup = await opened;
   assert.equal((await popups()).length,1,'one floating popup');
-  assert.equal((await popups())[0].width,520);
+  const firstPopup = (await popups())[0];
+  assert.equal(firstPopup.width,780);
+  assert.equal(firstPopup.height,900,'height capped to the parent window');
   await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
   await popup.keyboard.press('Escape');
   assert.equal(await popup.locator('#stop').getAttribute('aria-keyshortcuts'),null);
@@ -160,6 +177,7 @@ try {
     const box = button.getBoundingClientRect();
     const icon = button.querySelector('svg rect')?.getBoundingClientRect();
     return button.textContent.trim() === 'Stop generating' && icon?.width >= 10 && icon.width === icon.height &&
+      /px, /.test(d.defaultView.getComputedStyle(button).boxShadow) &&
       parseFloat(d.defaultView.getComputedStyle(button).fontSize) >= 15.6 && box.height >= 38 &&
       Math.abs(d.documentElement.clientWidth - box.right - 16) <= 1 &&
       Math.abs(d.defaultView.innerHeight - box.bottom - 16) <= 1;
@@ -205,6 +223,20 @@ try {
   stream = {};
   await panel(d => d.querySelector('#run').click());
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
+  await popup.emulateMedia({colorScheme:'light'});
+  await expectTheme(popup,mocha);
+  const shadow = () => popup.locator('#stop').evaluate(el=>getComputedStyle(el).boxShadow);
+  const darkShadow = await shadow();
+  await popup.emulateMedia({colorScheme:'dark'});
+  await options.selectOption('#theme','light');
+  await expectTheme(popup,latte);
+  assert.notEqual(await shadow(),darkShadow);
+  await options.selectOption('#theme','auto');
+  await expectTheme(popup,mocha);
+  await popup.emulateMedia({colorScheme:'light'});
+  await expectTheme(popup,latte);
+  assert.ok(await panel(checkStop),'theme switch keeps the stream running');
+  console.log('PASS Auto follows the system, explicit themes persist and update mid-stream');
   stream.push(markdown[1]);
   await waitPanel(d=>d.querySelector('.output strong')?.textContent==='Quarterly results');
   assert.equal(await popup.innerText('.output ol[start="3"] ul code'),'item');
@@ -277,6 +309,8 @@ try {
   assert.equal(await options.inputValue('#activation'),'run');
   await options.selectOption('#api','responses');
   await options.selectOption('#mode','sidebar');
+  await options.selectOption('#theme','dark');
+  await expectTheme(options,mocha);
   await options.click('#save');
   await options.locator('#status').getByText('Saved').waitFor();
   await options.waitForFunction(async () => !(await chrome.windows.getAll({windowTypes:['popup']})).length);
@@ -291,6 +325,10 @@ try {
   await waitPanel(d => !d.querySelector('#follow').hidden);
   assert.match(requests.at(-1).body.input[1].content,/The ducks have arrived/);
   assert.equal(requests.length,6);
+  await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(30, 30, 46)');
+  await options.selectOption('#theme','light');
+  await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(239, 241, 245)');
+  assert.ok(await panel(d=>!!d.querySelector('.output')),'changing themes keeps the side panel answer');
   console.log('PASS native Chrome context menu and article capture');
   await page.evaluate(() => {
     const range = document.createRange();
@@ -399,10 +437,13 @@ try {
   await options.waitForFunction(async () => !(await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length);
   await page.bringToFront();
   await page.goto('https://article.test/news');
+  const parentHeight = await page.evaluate(async () => Math.min(1200, screen.availHeight));
+  const parentWindow = await options.evaluate(async height => chrome.windows.update((await chrome.windows.getCurrent()).id, {height}), parentHeight);
   const next = ctx.waitForEvent('page');
   keys('alt+p');
   const floating = await next;
   await floating.waitForSelector('#follow:visible');
+  assert.equal((await popups())[0].height,Math.min(parentWindow.height,1080));
   assert.equal(requests.length,before+2);
   assert.match(requests.at(-1).body.messages[1].content,/The ducks have arrived/);
   assert.equal(await floating.innerText('#run'),'Run again');
