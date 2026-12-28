@@ -43,17 +43,50 @@
   };
 
   function watchPosts() {
-    const post = 'article[data-testid="tweet"]';
+    const post = 'article, [role="article"]';
+    const quote = '[role="link"]:not(a[href*="/photo/"]), [data-testid="quoteTweet"], [data-slot="embedded-tweet-frame"]';
     const buttons = new WeakMap();
-    // Quote cards can contain a second author, permalink and tweetText.
-    const own = (article, selector) => [...article.querySelectorAll(selector)].find(el =>
-      el.parentElement.closest(`${post}, [role="link"], [data-testid="quoteTweet"]`) === article);
-    const body = article => own(article,'[data-testid="tweetText"]');
-    const action = article => own(article,'[data-testid="reply"], [data-testid="like"], [data-testid="unlike"]');
+    // The newer layout nests an article in a clickable wrapper. Never cross
+    // into another post or a quote, even when both have action buttons.
+    const owned = (article, selector) => [...article.querySelectorAll(selector)].filter(el =>
+      el.parentElement.closest(`${post}, ${quote}`) === article);
+    const body = article => owned(article,'[data-testid="tweetText"], div[lang][dir="auto"].whitespace-pre-wrap')[0];
+    function actions(article) {
+      const engagement = ':is([data-engagement-action="reply"], [data-engagement-action="like"], [data-engagement-action="share"])';
+      const [native, next] = owned(article,`[data-testid="reply"], [data-testid="like"], [data-testid="unlike"],
+        button.x-engagement-button, button${engagement}, ${engagement} button`);
+      if (!native) return {};
+      let row = native.closest('[role=group]');
+      // With all counts zero, X drops role=group. Find the shared row.
+      if (!row && next) {
+        row = native.parentElement;
+        while (row !== article && !row.contains(next)) row = row.parentElement;
+      }
+      return {native,row};
+    }
+
+    function photos(article) {
+      const media = new Map();
+      for (const img of owned(article,'img[src], img[srcset]')) {
+        if (img.closest('form, [data-testid="card.wrapper"], [data-testid="User-Name"]') || !visible(img)) continue;
+        const url = img.currentSrc || img.src;
+        if (!url.startsWith('https://pbs.twimg.com/media/')) continue;
+        const src = new URL(url);
+        const match = src.pathname.match(/^\/media\/([\w-]{1,128})(?:\.(jpe?g|png|webp|gif))?$/);
+        if (!match) continue;
+        // Normalize responsive variants, retaining the original display order.
+        const format = src.searchParams.get('format') || match[2] || 'jpg';
+        if (/^(jpe?g|png|webp|gif)$/.test(format)) {
+          media.set(match[1],`https://pbs.twimg.com/media/${match[1]}?format=${format}&name=large`);
+        }
+      }
+      const urls = [...media.values()];
+      return urls.length <= 8 ? urls : [...urls.slice(0,4), ...urls.slice(-4)];
+    }
 
     function snapshot(article) {
       const content = body(article);
-      if (!content || !visible(content)) return;
+      const images = photos(article);
       // X renders emoji as images. Read only the post's displayed text, not
       // the enclosing article (engagement totals, quotes and other controls).
       function read(node) {
@@ -64,12 +97,15 @@
         if (node.tagName === 'BR') return '\n';
         return Array.from(node.childNodes,read).join('');
       }
-      const text = read(content).trim().slice(0,120001);
-      if (!text) return;
-      const link = own(article,'a[href*="/status/"]:has(time)');
-      const match = link?.pathname.match(/^\/([\w]+)\/status\/(\d+)/);
-      const handle = own(article,'[data-testid="User-Name"]')?.innerText.match(/@[\w]+/)?.[0];
-      return {id:match?.[2] || '',title:match ? `@${match[1]}` : handle || 'X post',text};
+      const text = content && visible(content) ? read(content).trim().slice(0,120001) : '';
+      if (!text && !images.length) return;
+      const link = owned(article,'a[href*="/status/"]').find(a =>
+        !content?.contains(a) && a.origin === location.origin && /^\/\w+\/status\/\d+\/?$/.test(a.pathname));
+      const match = link?.pathname.match(/^\/(\w+)\/status\/(\d+)/);
+      const handle = owned(article,'[data-testid="User-Name"]')[0]?.innerText.match(/@[\w]+/)?.[0];
+      const tweet = {id:match?.[2] || '',title:match ? `@${match[1]}` : handle || 'X post',text};
+      if (images.length) tweet.images = images;
+      return tweet;
     }
 
     function create() {
@@ -100,15 +136,18 @@
       scheduled = null;
       for (const article of dirty) {
         if (!article.isConnected) continue;
-        const native = action(article);
-        const row = native?.closest('[role=group]');
+        const {native,row} = actions(article);
         let control = buttons.get(article);
-        if (!row || !article.contains(row) || !body(article)) {
+        if (!row || row === article || !article.contains(row) || article.closest(quote) ||
+            (!body(article) && !photos(article).length)) {
           control?.remove();
           continue;
         }
         if (!control) buttons.set(article, control = create());
-        control.style.color = getComputedStyle(native.querySelector('svg') || native).color;
+        // X can finish loading the theme after the timeline is mounted.
+        // Follow its live icon color rather than freezing the initial black.
+        const fallback = getComputedStyle(native.querySelector('svg') || native).color;
+        control.style.color = `var(--x-fg-secondary, ${fallback})`;
         if (control.parentNode !== row) row.append(control);
       }
       dirty.clear();
@@ -125,7 +164,7 @@
         record.addedNodes.forEach(added);
       }
       if (dirty.size) scheduled ??= requestAnimationFrame(update);
-    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-testid','role']});
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-testid','role','lang','data-engagement-action','src','srcset']});
     added(document.documentElement);
     update();
   }

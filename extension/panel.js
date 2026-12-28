@@ -1,5 +1,5 @@
 import {load, endpoint, conversation, access} from './settings.js';
-import {generate} from './api.js';
+import {generate, photoContent} from './api.js';
 import {format} from './markdown.js';
 
 const $ = id => document.getElementById(id);
@@ -71,7 +71,7 @@ async function readSource(tabId, selection, current, documentId) {
 let activePost;
 async function capture({tabId, selection, url, run, documentId, tweet}) {
   // A second click on the same post must not interrupt a stream or clear a draft.
-  const post = tweet && JSON.stringify([tabId,documentId,tweet.id,tweet.title,tweet.text]);
+  const post = tweet && JSON.stringify([tabId,documentId,tweet.id,tweet.title,tweet.text,tweet.images]);
   if (post && post === activePost) return;
   activePost = post;
   const current = ++revision;
@@ -98,17 +98,19 @@ async function capture({tabId, selection, url, run, documentId, tweet}) {
     // Chrome's restricted pages and tabs without a user gesture are inaccessible.
   }
   if (current !== revision) return;
-  if (!result?.text?.trim()) {
+  const images = tweet?.images ?? [];
+  if (!result?.text?.trim() && !images.length) {
     $('title').textContent = result?.error || 'Can’t read this tab. Right-click a regular web page and choose Page Prompts.';
     return;
   }
-  source = {kind:result.kind, title:result.title.slice(0,500), text:result.text.slice(0,limit)};
+  source = {kind:result.kind, title:result.title.slice(0,500), text:result.text.slice(0,limit), images};
   $('kind').textContent = source.kind;
   $('title').textContent = source.title;
   $('text').textContent = source.text;
   $('preview').inert = false;
   $('title').title = source.title;
   $('count').textContent = `Preview · ${source.text.length.toLocaleString()} characters`;
+  if (images.length) $('count').textContent += ` · ${images.length} image${images.length === 1 ? '' : 's'}`;
   $('warning').textContent = [result.warning, result.text.length > limit && 'Long source: using only the first 120,000 characters.'].filter(Boolean).join(' ');
   state();
   if (run && settings.activation === 'run' && settings.model) {
@@ -181,6 +183,14 @@ async function reply(messages, question, replaceFrom) {
   try {
     if (!await chrome.permissions.contains(access(settings.base))) throw new Error('Open Settings and save again to grant endpoint access.');
     if (controller !== pending) return;
+    // Only a new conversation needs to load photos. Replays and follow-ups
+    // already contain the original multimodal message, in order.
+    if (!history.length && source.images.length) {
+      output.textContent = 'Preparing images…';
+      messages[1].content = await photoContent(messages[1].content,source.images,settings.api,controller.signal);
+      if (controller !== pending) return;
+      output.textContent = 'Waiting for model…';
+    }
     const answer = await generate({...settings, url:endpoint(settings.base, settings.api)}, messages, {
       signal:controller.signal,
       onText(delta) {

@@ -66,11 +66,14 @@ chrome.runtime.onMessage.addListener((message,sender,respond) => {
   if (message === 'open') open(sender.tab,'',respond);
   else {
     const tweet = message?.tweet;
+    const images = tweet?.images ?? [];
     if (sender.origin !== 'https://x.com' || !sender.documentId ||
-        typeof tweet?.text !== 'string' || !tweet.text.trim() || tweet.text.length > 120001 ||
+        !Array.isArray(images) || images.length > 8 || images.some(url => typeof url !== 'string' ||
+          !/^https:\/\/pbs\.twimg\.com\/media\/[\w-]{1,128}\?format=(jpe?g|png|webp|gif)&name=large$/.test(url)) ||
+        typeof tweet?.text !== 'string' || (!tweet.text.trim() && !images.length) || tweet.text.length > 120001 ||
         typeof tweet.title !== 'string' || tweet.title.length > 500 ||
         typeof tweet.id !== 'string' || !/^\d{0,24}$/.test(tweet.id)) return;
-    open(sender.tab,'',respond,tweet,sender.documentId);
+    open(sender.tab,'',respond,{id:tweet.id,title:tweet.title,text:tweet.text,images},sender.documentId);
   }
   return true;
 });

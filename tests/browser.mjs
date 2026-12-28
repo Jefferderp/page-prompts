@@ -876,6 +876,51 @@ try {
   assert.equal(requests.length,initialPosts+2);
   assert.equal(await postPanel.locator('article').count(),1);
   console.log('PASS X popup, exact post requests, repeat suppression and switching posts');
+  // Real extension frame + loopback endpoint. Use distinct bytes to check
+  // order and ensure regeneration reuses the captured attachments.
+  const photo = n => `https://pbs.twimg.com/media/Test${n}?format=jpg&name=large`;
+  const bytes = n => Buffer.from([255,216,255,n,255,217]);
+  const fetched = [];
+  await ctx.route('https://pbs.twimg.com/**',route=>{
+    const req = route.request();
+    if (req.resourceType() !== 'fetch') return route.abort();
+    assert.ok(!req.headers().authorization);
+    const n = Number(req.url().match(/Test(\d+)/)[1]);
+    fetched.push(n);
+    return route.fulfill({contentType:'image/jpeg',body:bytes(n),headers:{'Access-Control-Allow-Origin':'*'}});
+  });
+  for (const api of ['chat','responses']) {
+    await worker.evaluate(async api=>{
+      const {settings}=await chrome.storage.local.get('settings');
+      await chrome.storage.local.set({settings:{...settings,api}});
+    },api);
+    await page.goto('https://x.com/home');
+    await page.locator('article').first().evaluate((el,urls)=>{
+      for (const src of urls) el.insertAdjacentHTML('beforeend',`<img src="${src}">`);
+    }, Array.from({length:10},(_,i)=>photo(i+1)));
+    fetched.length=0;
+    await icon.first().click();
+    const panel = await frameIn(page);
+    await panel.waitForSelector('#send:visible');
+    const ids = [1,2,3,4,7,8,9,10];
+    const expected = [{type:api==='chat'?'text':'input_text',text:'Post: @user0\n\nFirst post'},...ids.map(n=>{
+      const url=`data:image/jpeg;base64,${bytes(n).toString('base64')}`;
+      return api==='chat'?{type:'image_url',image_url:{url}}:{type:'input_image',image_url:url};
+    })];
+    const sent = () => requests.at(-1).body[api==='chat'?'messages':'input'];
+    assert.deepEqual(sent()[1].content,expected);
+    assert.match(await panel.textContent('#count'),/8 images/);
+    await panel.fill('#question','What is in the first image?');
+    await panel.press('#question','Enter');
+    await panel.locator('.regenerate').nth(1).waitFor();
+    assert.deepEqual(sent()[1].content,expected);
+    assert.equal(sent()[3].content,'What is in the first image?');
+    await panel.locator('.regenerate').last().click();
+    await panel.waitForSelector('#send:visible');
+    assert.deepEqual(sent()[1].content,expected);
+    assert.deepEqual(fetched.sort((a,b)=>a-b),ids);
+    console.log('PASS',api,'ordered inline X images, follow-up and regeneration');
+  }
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();

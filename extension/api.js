@@ -123,6 +123,48 @@ function requestParameters(chat, params = {}) {
   return fields;
 }
 
+// Only the worker's validated X media URLs reach here. Prefer inline images
+// for local models; keep an API-native URL part if the CDN blocks a download.
+async function inlinePhoto(url, signal) {
+  const max = 3 * 1024 * 1024;
+  try {
+    const response = await fetch(url, {
+      credentials:'omit', redirect:'error', referrerPolicy:'no-referrer',
+      signal:AbortSignal.any([signal, AbortSignal.timeout(10000)])
+    });
+    const type = response.headers.get('content-type')?.split(';')[0];
+    if (!response.ok || !/^image\/(jpeg|png|gif|webp)$/.test(type)) {
+      await response.body?.cancel();
+      return url;
+    }
+    const chunks = [];
+    let size = 0;
+    for await (const chunk of response.body) {
+      size += chunk.length;
+      if (size > max) return url;
+      chunks.push(chunk);
+    }
+    if (!size) return url;
+    return await new Promise((resolve,reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(new Blob(chunks,{type}));
+    });
+  } catch {
+    signal.throwIfAborted();
+    return url;
+  }
+}
+
+export async function photoContent(text, images, api, signal) {
+  const urls = await Promise.all(images.map(url => inlinePhoto(url,signal)));
+  signal.throwIfAborted();
+  return api === 'chat'
+    ? [{type:'text',text}, ...urls.map(url => ({type:'image_url', image_url:{url}}))]
+    : [{type:'input_text',text}, ...urls.map(url => ({type:'input_image', image_url:url}))];
+}
+
 export async function generate({ url, api, model, key, parameters }, messages, { signal, onText } = {}) {
   validateParameters(parameters);
   const headers = { 'Content-Type': 'application/json' };

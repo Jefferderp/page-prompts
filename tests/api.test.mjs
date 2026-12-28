@@ -1,6 +1,30 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { generate } from '../extension/api.js';
+import { generate, photoContent } from '../extension/api.js';
+
+test('X blocked, invalid or oversized photos retain their ordered image parts; stop interrupts preparation', async t => {
+  const images = ['blocked','html','large'].map(name=>`https://pbs.twimg.com/media/${name}?format=jpg&name=large`);
+  const controller = new AbortController();
+  const fetch = t.mock.method(globalThis, 'fetch', async url => {
+    if (url === images[0]) throw new TypeError('Blocked');
+    if (url === images[1]) return new Response('<html>');
+    return new Response(new Uint8Array(3*1024*1024+1), {headers:{'Content-Type':'image/png'}});
+  });
+  assert.deepEqual(await photoContent('body',images,'responses',controller.signal),[
+    {type:'input_text',text:'body'}, ...images.map(image_url=>({type:'input_image',image_url}))
+  ]);
+  assert.equal(fetch.mock.callCount(),images.length);
+  for (const call of fetch.mock.calls) {
+    const [,options] = call.arguments;
+    assert.equal(options.credentials,'omit');
+    assert.equal(options.referrerPolicy,'no-referrer');
+    assert.equal(options.redirect,'error');
+    assert.equal(options.headers,undefined);
+  }
+  const preparing = photoContent('body',images,'chat',controller.signal);
+  controller.abort();
+  await assert.rejects(preparing,{name:'AbortError'});
+});
 
 const chat = { url: 'https://example.test/custom/chat/completions', api: 'chat', model: 'local/model', key: 'secret' };
 const messages = [

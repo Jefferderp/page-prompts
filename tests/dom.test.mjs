@@ -43,6 +43,75 @@ test('X launches only the clicked post, even after the timeline recycles a row',
   assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{tweet:{id:'3',title:'@Sam',text:'Recycled'}});
   assert.equal(await buttons.count(),2);
 });
+test('X semantic posts and zero-count replies work without test IDs, time elements or labeled groups', async () => {
+  const row = `<div><div><button class="x-engagement-button">Reply</button></div>
+    <div><button class="x-engagement-button">Like</button></div></div>`;
+  const page = await fixture('https://x.com/A/status/31', `
+    <article><div dir="auto" lang="en" class="whitespace-pre-wrap">Main <a href="/B/status/42">link</a></div>
+      <div role="link"><article><div dir="auto" lang="fr">Quoted</div>${row}</article></div>
+      <a href="/A/status/31">Today</a><div role="group">${row}</div></article>
+    <div role="article"><a href="/B/status/42"></a><article role="none">
+      <div dir="auto" lang="es" class="whitespace-pre-wrap">Respuesta</div><a href="/B/status/42">1h</a>${row}
+    </article></div>`);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  const buttons = page.locator('button[title="Page Prompts"]');
+  assert.equal(await buttons.count(),2);
+  await buttons.first().click();
+  await buttons.last().click();
+  assert.deepEqual(await page.evaluate(()=>sent),[
+    {tweet:{id:'31',title:'@A',text:'Main link'}},
+    {tweet:{id:'42',title:'@B',text:'Respuesta'}}
+  ]);
+});
+test('X photos belong to the clicked post, including image-only posts; overlap is sent once', async () => {
+  const url = n => `https://pbs.twimg.com/media/photo${n}?format=jpg&name=large`;
+  const html = [1,2,5,8,11].map(n=>`<article data-testid="tweet">
+    <img src="https://pbs.twimg.com/profile_images/avatar.jpg">
+    ${n === 1 ? '' : '<div data-testid="tweetText">Body</div>'}
+    <div data-testid="tweetPhoto"><img src="${url(1).replace('large','small')}"></div>
+    ${Array.from({length:n},(_,i)=>`<a role="link" href="/A/status/${n}/photo/${i+1}"><img src="${url(i+1)}"></a>`).join('')}
+    <div role="link"><article><img src="${url(20)}"></article></div>
+    <div data-testid="quoteTweet"><img src="${url(21)}"></div>
+    <div hidden><img src="${url(22)}"></div>
+    <img src="https://pbs.twimg.com.invalid/media/notX"><img src="https://pbs.twimg.com/card_img/preview.jpg">
+    <a href="/A/status/${n}"><time>1h</time></a>
+    <div role="group"><button data-testid="reply">Reply</button></div></article>`).join('');
+  const page = await fixture('https://x.com/home',html);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  const buttons = page.locator('button[title="Page Prompts"]');
+  assert.equal(await buttons.count(),5);
+  for (const button of await buttons.all()) await button.click();
+  assert.deepEqual(await page.evaluate(()=>sent.map(m=>m.tweet.images)),[
+    [1],[1,2],[1,2,3,4,5],[1,2,3,4,5,6,7,8],[1,2,3,4,8,9,10,11]
+  ].map(ids=>ids.map(url)));
+});
+test('X icon follows late-loading theme colors without a timeline mutation', async () => {
+  const page = await fixture('https://x.com/home', `<article><div data-testid="tweetText">Body</div>
+    <div role="group"><button class="x-engagement-button" style="color:var(--x-fg-secondary)">Reply</button></div></article>`);
+  await embed(page);
+  const icon = page.locator('button[title="Page Prompts"] path');
+  for (const color of ['rgb(153, 153, 153)','rgb(83, 100, 113)']) {
+    await page.evaluate(value=>document.documentElement.style.setProperty('--x-fg-secondary',value), color);
+    assert.equal(await icon.evaluate(el=>getComputedStyle(el).fill),color);
+  }
+});
+test('X photo-only posts: responsive media and engagement wrappers without CSS hooks', async () => {
+  const page = await fixture('https://x.com/home', `<article>
+    <a href="/A/status/17/photo/1" data-engagement-action="media"><img srcset="https://pbs.twimg.com/media/abc?format=png&name=small 1x"></a>
+    <a href="/A/status/17">1h</a>
+    <div><div data-engagement-action="reply"><button>Reply</button></div>
+    <div data-engagement-action="like"><button>Like</button></div>
+    <button data-engagement-action="share">Share</button></div></article>`);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  const control = page.locator('[data-engagement-action="share"] + button[title="Page Prompts"]');
+  assert.equal(await control.count(),1);
+  await control.click();
+  assert.deepEqual(await page.evaluate(()=>sent[0].tweet),{id:'17',title:'@A',text:'',
+    images:['https://pbs.twimg.com/media/abc?format=png&name=large']});
+});
 test('reads article without sidebar, controls or invisible text; selection wins', async () => {
   const page = await fixture('https://example.org/', '<nav>Ad</nav><article><p>Article contents</p><div hidden>private</div><button>share</button><aside>sidebar</aside></article>');
   assert.equal((await extract(page)).text, 'Article contents');
