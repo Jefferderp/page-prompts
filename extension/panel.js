@@ -77,7 +77,8 @@ async function capture({tabId, selection, url, run, documentId}) {
   $('preview').inert = true;
   $('title').title = $('count').textContent = '';
   $('text').textContent = $('warning').textContent = '';
-  window.scrollTo(0,0);
+  if (floating) $('preview').parentElement.scrollTop = 0;
+  else window.scrollTo(0,0);
   let result;
   try {
     result = await readSource(tabId, selection, current, documentId);
@@ -135,7 +136,8 @@ async function send(question = '') {
   output.textContent = 'Waiting for model…';
   card.append(heading,output);
   $('answers').append(card);
-  card.scrollIntoView({block:'nearest'});
+  if (floating) $('answers').scrollTop = $('answers').scrollHeight;
+  else card.scrollIntoView({block:'nearest'});
   let partial = '', paint;
   function flush() {
     clearTimeout(paint);

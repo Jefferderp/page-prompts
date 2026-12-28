@@ -1,4 +1,4 @@
-import {access, endpoint, load, validate, efforts} from './settings.js';
+import {access, endpoint, load, validate, efforts, watchOpacity} from './settings.js';
 
 const $ = selector => document.querySelector(selector);
 const list = $('#presets');
@@ -7,6 +7,35 @@ const fields = ['base','api','model','key','mode','activation'];
 const settings = await load();
 for (const field of fields) $('#'+field).value = settings[field];
 $('#autoClose').checked = settings.autoClose !== false;
+
+const opacity = $('#inactiveOpacity');
+const opacityHint = $('#opacityHint');
+const defaultOpacityHint = opacityHint.textContent;
+let savedOpacity;
+const showOpacity = () => {
+  const percent = `${opacity.value}%`;
+  opacity.setAttribute('aria-valuetext',percent);
+  $('#opacityValue').value = percent;
+};
+await watchOpacity(value => {
+  savedOpacity = value;
+  opacity.value = value;
+  showOpacity();
+});
+opacity.disabled = false;
+opacity.oninput = showOpacity;
+opacity.onchange = async () => {
+  const inactiveOpacity = opacity.valueAsNumber;
+  try {
+    await chrome.storage.local.set({inactiveOpacity});
+    savedOpacity = inactiveOpacity;
+    opacityHint.textContent = defaultOpacityHint;
+  } catch {
+    opacity.value = savedOpacity;
+    showOpacity();
+    opacityHint.textContent = 'Could not save opacity. Try again.';
+  }
+};
 
 const controls = [...document.querySelectorAll('#parameters :is(input, select, textarea)')];
 for (const effort of efforts) $('#effort').add(new Option(effort, effort));

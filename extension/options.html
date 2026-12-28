@@ -24,6 +24,12 @@
 </select></label>
 </div>
 <p class="hint">Match uses the source page’s background. Settings follows your system in this mode.</p>
+<label for="inactiveOpacity">Inactive popup opacity</label>
+<div class="row">
+<input id="inactiveOpacity" type="range" min="10" max="100" value="30" aria-describedby="opacityHint" disabled>
+<output id="opacityValue" for="inactiveOpacity">30%</output>
+</div>
+<p class="muted" id="opacityHint">Hover or focus the popup to see it at full opacity. Set to 100% to disable fading.</p>
 </section>
 <form autocomplete="off">
 <section>

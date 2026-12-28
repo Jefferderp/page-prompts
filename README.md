@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.6.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.6.0/page-prompts-1.6.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.7.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.7.0/page-prompts-1.7.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -16,11 +16,13 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light, **Catppuccin Mocha**, **Mocha Dusk** or **AMOLED** for dark. Your previous dark selection is preserved. Appearance changes save immediately without clearing the conversation.
 
+**Inactive popup opacity** defaults to **30%**. Hover over the popup or move keyboard focus into it for full opacity. Adjust the slider from 10% to 100% (no fading). The side panel stays opaque.
+
 ## On activation
 
 **New in 1.2:** Activating Page Prompts immediately sends the source to your configured endpoint, including after upgrading. Simply visiting a page, switching tabs or opening Settings does not.
 
-- **Display → In-tab popup** (default) floats over the page without opening another window. It opens on the right, about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Drag the title to move it or the lower-right grip to resize it. Activating again in the same document reuses its position and size. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
+- **Display → In-tab popup** (default) floats over the page without opening another window. It opens on the right, about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Scroll inside the conversation while the title bar, source and composer stay in place. Drag the title to move it or the lower-right grip to resize it. Activating again in the same document reuses its position and size. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
 - **Close popup when the tab URL changes** (on by default) includes anchors, query parameters and in-page navigation. Turn it off to keep the original conversation when a site updates its URL without loading a new document. Full page loads still remove the popup.
 - **Action → Run first preset** (default) runs **Summarize** unless you changed the preset order. Choose **Preview first** to review sensitive content before sending. Save changes to apply your choices.
 
@@ -87,7 +89,7 @@ Manifest V3, JavaScript, no build step. The local Markdown lexer is [Marked 18.4
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.6.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.7.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.

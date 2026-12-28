@@ -11,6 +11,19 @@ Match the level of detail to the source. Keep a short message brief and give a c
   }]
 };
 
+// An appearance change must not reset the conversation or abort a stream.
+export async function watchOpacity(apply) {
+  const update = value => apply(Number.isInteger(value) && value >= 10 && value <= 100 ? value : 30);
+  let changed = false;
+  chrome.storage.local.onChanged.addListener(({inactiveOpacity}) => {
+    if (!inactiveOpacity) return;
+    changed = true;
+    update(inactiveOpacity.newValue);
+  });
+  const values = await chrome.storage.local.get('inactiveOpacity').catch(() => ({}));
+  if (!changed) await update(values.inactiveOpacity);
+}
+
 function endpointUrl(base) {
   const url = new URL(base);
   if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.hash) {

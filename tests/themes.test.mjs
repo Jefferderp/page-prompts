@@ -18,6 +18,51 @@ before(async () => {
 });
 after(() => context?.close());
 
+test('inactive popup opacity defaults to 30%, persists independently and rejects invalid storage',async () => {
+  const slider = page.getByRole('slider',{name:'Inactive popup opacity'});
+  await page.locator('#inactiveOpacity:enabled').waitFor();
+  assert.equal(await slider.count(),1);
+  assert.equal(await slider.inputValue(),'30');
+  await slider.press('End');
+  await page.waitForFunction(async ()=>(await chrome.storage.local.get('inactiveOpacity')).inactiveOpacity===100);
+  await page.reload();
+  await page.locator('#inactiveOpacity:enabled').waitFor();
+  assert.equal(await slider.inputValue(),'100');
+  assert.equal(await page.evaluate(async ()=>(await chrome.storage.local.get('settings')).settings),undefined);
+  await page.evaluate(()=>chrome.storage.local.set({inactiveOpacity:-1}));
+  await page.waitForFunction(()=>document.querySelector('#inactiveOpacity').value==='30');
+  await page.evaluate(()=>chrome.storage.local.remove('inactiveOpacity'));
+});
+
+test('failed opacity save restores the persisted percent and a retry clears the error',async () => {
+  const slider = page.locator('#inactiveOpacity:enabled');
+  await slider.waitFor();
+  const hint = await page.textContent('#opacityHint');
+  await page.evaluate(()=>chrome.storage.local.set({inactiveOpacity:65}));
+  await page.waitForFunction(()=>document.querySelector('#inactiveOpacity').value==='65');
+  await page.evaluate(()=>{
+    const local = chrome.storage.local;
+    const set = local.set;
+    local.set = async items => {
+      if (!('inactiveOpacity' in items)) return set.call(local,items);
+      local.set = set;
+      throw new Error('Simulated storage failure');
+    };
+  });
+  await slider.press('End');
+  await page.getByText('Could not save opacity. Try again.').waitFor();
+  assert.equal(await slider.inputValue(),'65');
+  assert.equal(await page.textContent('#opacityValue'),'65%');
+  assert.equal(await slider.getAttribute('aria-valuetext'),'65%');
+  assert.equal(await page.evaluate(async ()=>(await chrome.storage.local.get('inactiveOpacity')).inactiveOpacity),65);
+  await slider.press('End');
+  await page.waitForFunction(async ()=>(await chrome.storage.local.get('inactiveOpacity')).inactiveOpacity===100);
+  await page.getByText(hint,{exact:true}).waitFor();
+  assert.equal(await slider.inputValue(),'100');
+  assert.equal(await page.textContent('#opacityValue'),'100%');
+  await page.evaluate(()=>chrome.storage.local.remove('inactiveOpacity'));
+});
+
 const colors = () => page.evaluate(() => {
   const style = selector => getComputedStyle(document.querySelector(selector));
   return {

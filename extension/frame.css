@@ -1,6 +1,24 @@
-.floating header {position:sticky; top:0; z-index:2; background:var(--bg); user-select:none}
+html:has(.floating) {overflow:clip; overscroll-behavior:contain}
+.floating main {max-width:none; padding-inline:8px; height:100dvh; overflow:clip}
+.floating header {height:38px; min-height:38px; margin:0 -5px 0 2px; gap:4px; user-select:none}
+.floating header h1 {white-space:nowrap; text-overflow:ellipsis; overflow:hidden}
+.floating section {padding-block:2px; max-height:42dvh; min-height:38px; overflow:auto; overscroll-behavior:contain}
+.floating #text {max-height:none; overflow:visible}
+.floating #refresh {top:2px}
+.floating #answers {min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; padding-inline:2px 4px}
+.floating #answers:focus-visible {outline-offset:-2px}
+.floating #answers article {padding-block:5px 8px}
+.floating #answers .row {margin-bottom:2px}
+.floating #notice {margin-block:4px; max-height:16dvh; overflow:auto}
+.floating footer {position:static; padding:5px 0 9px; max-height:55dvh; overflow:auto; flex:none}
+@media(max-height:400px) {
+  .floating :is(#keyHint,#target:has(+ #follow:not([hidden]))) {display:none}
+  .floating section {max-height:28dvh}
+  .floating #question {max-height:17dvh}
+  .floating #follow {padding:4px}
+}
 .floating #resize {position:fixed; right:0; bottom:0; width:19px; height:19px; cursor:nwse-resize; touch-action:none; z-index:2}
 .floating #resize::after {content:''; position:absolute; inset:0 7px 7px 0; background:repeating-linear-gradient(135deg,transparent 0 3px,var(--dim) 3px 5px); clip-path:polygon(100% 0,100% 100%,0 100%)}
-.floating #close {display:grid; place-items:center; padding:7px; color:var(--ink)}
+.floating #close {display:grid; place-items:center; padding:0; width:32px; height:32px; color:var(--ink)}
+.floating #close:focus-visible {outline-offset:-2px}
 .floating #close:hover {color:var(--warn)}
-html:has(.floating) {overscroll-behavior:contain; scroll-padding-top:60px}

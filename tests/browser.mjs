@@ -199,6 +199,47 @@ try {
   assert.equal(await popup.isVisible('#run'),false);
   assert.equal(await popup.isVisible('#question'),true);
   assert.ok((await popup.locator('section').boundingBox()).height <= 50);
+  const layout = await popup.evaluate(() => {
+    const rect = selector => document.querySelector(selector).getBoundingClientRect();
+    const close = rect('#close');
+    return {top:close.top,right:innerWidth-close.right,hit:close.width,bar:rect('header').height,gutter:rect('section').left};
+  });
+  assert.ok(layout.top<=4 && layout.right<=4 && layout.hit>=32 && layout.bar<=38 && layout.gutter<=8,JSON.stringify(layout));
+  const expectOpacity = value => page.waitForFunction(expected => {
+    const host = document.querySelector('html > [popover]:popover-open');
+    return host && Number(getComputedStyle(host).opacity) === expected;
+  },value);
+  // Playwright's frame.hover skips the outer document for cross-process frames.
+  const moveMouse = (x,y) => execFileSync('xdotool',['mousemove',String(x),String(y)]);
+  const origin = await page.evaluate(()=>({x:screenX,y:screenY+outerHeight-innerHeight}));
+  const away = () => moveMouse(origin.x+20,origin.y+50);
+  away();
+  await expectOpacity(.3);
+  moveMouse(origin.x+firstPopup.x+100,origin.y+firstPopup.y+150);
+  await expectOpacity(1);
+  away();
+  await expectOpacity(.3);
+  await popup.click('#question');
+  away();
+  await page.keyboard.type('draft');
+  await delay(300);
+  await expectOpacity(1);
+  assert.equal(await popup.inputValue('#question'),'draft');
+  await page.mouse.click(20,20);
+  await expectOpacity(.3);
+  const setOpacity = value => options.locator('#inactiveOpacity').evaluate((slider,v)=>{
+    slider.value = v;
+    slider.dispatchEvent(new Event('change'));
+  },value);
+  await setOpacity(60);
+  await expectOpacity(.6);
+  await setOpacity(100);
+  await expectOpacity(1);
+  await setOpacity(30);
+  await expectOpacity(.3);
+  assert.equal(await popup.inputValue('#question'),'draft');
+  await popup.fill('#question','');
+  console.log('PASS compact header and inactive opacity, hover, typing and live preference changes');
   await popup.click('#preview summary');
   assert.equal(await popup.innerText('#text'),'Bring boots.');
   await popup.click('#preview summary');
@@ -284,16 +325,29 @@ try {
   assert.equal(await popup.innerText('.output ol[start="3"] ul code'),'item');
   assert.equal(await popup.innerText('.output em'),'up');
   assert.equal(await popup.innerText('.output del'),'draft');
-  stream.push(markdown[2]);
+  stream.push('A paragraph in a long reply.\n\n'.repeat(55)+markdown[2]);
   await waitPanel(d=>d.querySelector('.output pre code')?.textContent.includes('<b>'));
   assert.equal(await popup.innerText('.output td strong'),'42');
   assert.equal(await popup.locator('.output hr').count(),1);
-  await popup.evaluate(()=>scrollTo(0,document.body.scrollHeight));
+  const scrollReply = async () => {
+    const metrics = await popup.evaluate(() => {
+      const answers = document.querySelector('#answers');
+      const anchors = () => [...document.querySelectorAll('header,section,footer,#stop')].map(el=>el.getBoundingClientRect().top);
+      answers.scrollTop = 0;
+      const before = anchors();
+      answers.scrollTop = answers.scrollHeight;
+      return {before,after:anchors(),offset:answers.scrollTop,overflow:document.scrollingElement.scrollHeight-innerHeight};
+    });
+    assert.ok(metrics.offset>500 && metrics.overflow===0,JSON.stringify(metrics));
+    assert.deepEqual(metrics.after,metrics.before);
+  };
+  await scrollReply();
   assert.ok(await panel(checkStop));
   assert.ok(await popup.evaluate(()=>document.querySelector('pre').getBoundingClientRect().bottom < document.querySelector('#stop').getBoundingClientRect().top));
   await popup.getByRole('button',{name:'Stop generating'}).click();
   stream = null;
   await waitPanel(d=>d.querySelector('#notice').textContent.includes('Stopped'));
+  await scrollReply();
   assert.equal(await popup.innerText('.output pre code'),'const x = "<b>";');
   console.log('PASS follow-up context and mid-stream cancellation');
   await options.bringToFront();
@@ -474,7 +528,7 @@ try {
   await page.bringToFront();
   await page.goto('https://mail.google.com/mail/u/0/#inbox/def');
   await icon.click();
-  await waitPanel(d => !d.querySelector('#follow').hidden);
+  await waitPanel(d => d.querySelector('#kind').textContent==='Email' && !d.querySelector('#send').hidden && !d.querySelector('#follow').hidden);
   assert.equal(requests.length,before+1);
   assert.match(requests.at(-1).body.messages[0].content,/^Make an outline/);
   await page.locator('.a3s').first().evaluate(el=>el.remove());

@@ -23,8 +23,16 @@
     visibility:hidden!important;pointer-events:none!important;
     inset:auto!important;overflow:hidden!important;border-radius:18px!important;
     box-shadow:0 0 0 1px #8885,0 8px 24px #0002,0 20px 75px #0004!important;}
-    :host::backdrop {background:transparent!important;pointer-events:none!important}`);
+    :host(:not(:hover)) {opacity:.3!important}
+    :host::backdrop {background:transparent!important;pointer-events:none!important}
+    @media (prefers-reduced-motion:no-preference) {
+      :host {transition:opacity 150ms ease!important}
+    }`);
   root.adoptedStyleSheets = [style];
+  let inactive = .3, focused = false, dragging = false;
+  function updateOpacity() {
+    style.cssRules[1].style.setProperty('opacity',String(focused || dragging ? 1 : inactive),'important');
+  }
   let width, height = 1080, x, y;
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
   function layout() {
@@ -48,6 +56,14 @@
     // the exact random frame URL; the worker checks frameId on launch.
     if (sender.id !== chrome.runtime.id || sender.url !== frame.src) return;
     if (message === 'authorize') {
+      respond(true);
+    } else if (Number.isInteger(message?.inactiveOpacity) && message.inactiveOpacity >= 10 && message.inactiveOpacity <= 100) {
+      inactive = message.inactiveOpacity/100;
+      updateOpacity();
+      respond(true);
+    } else if (typeof message?.focused === 'boolean') {
+      focused = message.focused;
+      updateOpacity();
       respond(true);
     } else if (typeof message?.autoClose === 'boolean') {
       autoClose = message.autoClose;
@@ -81,12 +97,14 @@
     grip.title = resize ? 'Resize Page Prompts' : 'Drag to move';
     grip.style.cssText = 'position:absolute;touch-action:none;user-select:none;' + (resize
       ? 'bottom:0;right:0;width:20px;height:20px;cursor:nwse-resize'
-      : 'top:0;left:0;right:148px;height:44px;cursor:grab');
+      : 'top:0;left:0;right:128px;height:38px;cursor:grab');
     root.append(grip);
     grip.onpointerdown = event => {
       if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
       event.preventDefault();
       const start = host.getBoundingClientRect();
+      dragging = true;
+      updateOpacity();
       frame.style.pointerEvents = 'none';
       grip.setPointerCapture(event.pointerId);
       grip.onpointermove = next => {
@@ -104,6 +122,8 @@
         layout();
       };
       grip.onpointerup = grip.onpointercancel = grip.onlostpointercapture = () => {
+        dragging = false;
+        updateOpacity();
         frame.style.pointerEvents = '';
         grip.onpointermove = null;
       };
