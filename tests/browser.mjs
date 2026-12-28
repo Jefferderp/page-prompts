@@ -30,7 +30,7 @@ await new Promise(r => server.listen(0, '127.0.0.1', r));
 const base = `http://127.0.0.1:${server.address().port}/v1`;
 const ctx = await chromium.launchPersistentContext('', {
   executablePath:process.env.CHROME || '/usr/bin/chromium', headless:false, viewport:null,
-  args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`, '--no-first-run','--window-size=1200,900']
+  args:[`--disable-extensions-except=${ext}`,`--load-extension=${ext}`, '--no-first-run']
 });
 ctx.setDefaultTimeout(6500);
 const errors = [];
@@ -41,6 +41,7 @@ try {
   const root = new URL(worker.url()).origin === 'null' ? worker.url().split('/').slice(0,3).join('/') : new URL(worker.url()).origin;
   const options = await ctx.newPage();
   await options.goto(root+'/options.html');
+  await options.evaluate(async () => chrome.windows.update((await chrome.windows.getCurrent()).id, {width:1200,height:900}));
   assert.equal(await options.locator('.name').inputValue(), 'Summarize');
   const summary = await options.inputValue('.prompt');
   assert.match(summary, /^Summarize the /);
@@ -127,20 +128,29 @@ try {
   }
   await icon.evaluate(button => button.click());
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
+  await delay(200);
+  assert.equal(requests.length,0);
+  const popups = () => worker.evaluate(() => chrome.windows.getAll({windowTypes:['popup']}));
+  assert.equal((await popups()).length,0);
+  const opened = ctx.waitForEvent('page');
   await icon.click();
-  await delay(750);
+  const popup = await opened;
+  assert.equal((await popups()).length,1,'one floating popup');
+  assert.equal((await popups())[0].width,520);
+  await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
+  await popup.waitForSelector('#follow:visible');
+  assert.equal(requests.length,1,'exactly one automatic request');
   const panel = fn => options.evaluate(`(${fn})(chrome.extension.getViews().find(v => v.location.pathname==='/panel.html')?.document)`);
   const waitPanel = async fn => {
     for (let i=0; i<60; i++) {
       if (await panel(fn)) return;
       await delay(80);
     }
-    throw new Error(`Panel timed out: ${fn}\n${await panel(d=>d.body.innerText)}`);
+    throw new Error(`Panel timed out: ${fn}\n${await panel(d=>d?.body?.innerText ?? 'No panel open')}`);
   };
   assert.equal(await panel(d=>d?.querySelector('#text').textContent),'Bring boots.');
-  assert.equal(requests.length,0);
   const secure = await worker.evaluate(async () => {
-    const [t] = await chrome.tabs.query({active:true, currentWindow:true});
+    const [t] = await chrome.tabs.query({active:true, windowType:'normal'});
     const [f] = await chrome.scripting.executeScript({target:{tabId:t.id},func:async()=>{
       try {return !!(await chrome.storage.local.get('settings')).settings;} catch {return false;}
     }});
@@ -148,10 +158,6 @@ try {
   });
   assert.equal(secure,true);
   console.log('PASS isolated script cannot read API key');
-  await panel(d => d.querySelector('#run').click());
-  await delay(250);
-  assert.equal(await panel(d=>d.querySelector('.output')?.textContent),'First answer');
-  await delay(550);
   assert.equal(await panel(d=>d.querySelector('.output')?.innerText),'First answer complete');
   assert.equal(requests[0].path,'/v1/chat/completions');
   assert.equal(requests[0].auth,'Bearer test-only');
@@ -164,7 +170,7 @@ try {
   assert.equal(requests[0].body.seed,0);
   assert.doesNotMatch(JSON.stringify(requests),/Hidden/);
   console.log('PASS trusted Gmail launch, scoped capture, preview and Chat stream');
-  assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,1);
+  assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await panel(d => {d.querySelector('#question').value='What else?'; d.querySelector('#follow').requestSubmit()});
   await waitPanel(d => d.querySelectorAll('.output').length === 2 && !d.querySelector('#follow').hidden);
   assert.deepEqual(requests[1].body.messages.slice(-2),[{role:'assistant',content:'First answer **complete**'},{role:'user',content:'What else?'}]);
@@ -189,8 +195,13 @@ try {
   await page.goto('https://www.youtube.com/watch?v=q123');
   await icon.click();
   await waitPanel(d => d.querySelector('#text').textContent==='Test transcript');
+  await waitPanel(d => !d.querySelector('#follow').hidden);
+  assert.equal((await popups()).length,1);
+  assert.equal(requests.length,4);
+  assert.match(requests.at(-1).body.input[0].content,/^Summarize/);
+  assert.match(requests.at(-1).body.input[1].content,/Test transcript/);
   await panel(d => {d.querySelector('#preset').selectedIndex=1; d.querySelector('#run').click()});
-  await waitPanel(d => d.querySelector('.output')?.textContent==='Second answer');
+  await waitPanel(d => !d.querySelector('#follow').hidden);
   const last = requests.at(-1);
   assert.equal(last.path,'/v1/responses');
   assert.equal(last.auth,undefined);
@@ -203,13 +214,25 @@ try {
   assert.match(last.body.input[1].content,/Test transcript/);
   assert.doesNotMatch(JSON.stringify(last),/boots/);
   console.log('PASS YouTube launch, custom preset, Responses, no key');
+  await options.bringToFront();
+  assert.equal(await options.inputValue('#mode'),'popup');
+  assert.equal(await options.inputValue('#activation'),'run');
+  await options.selectOption('#api','responses');
+  await options.selectOption('#mode','sidebar');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await options.waitForFunction(async () => !(await chrome.windows.getAll({windowTypes:['popup']})).length);
+  await page.bringToFront();
   await page.route('https://article.test/**',route=>route.fulfill({contentType:'text/html',body:'<article>The ducks have arrived.</article><aside>Ads</aside>'}));
   await page.goto('https://article.test/news');
   await page.mouse.click(200,180,{button:'right'});
   await delay(450);
   // Chromium 151, English: Page Prompts precedes View page source and Inspect.
   keys('End','Up','Up','Return');
-  await waitPanel(d => d.querySelector('#text').textContent==='The ducks have arrived.');
+  await waitPanel(d => d?.querySelector('#text')?.textContent==='The ducks have arrived.');
+  await waitPanel(d => !d.querySelector('#follow').hidden);
+  assert.match(requests.at(-1).body.input[1].content,/The ducks have arrived/);
+  assert.equal(requests.length,6);
   console.log('PASS native Chrome context menu and article capture');
   await page.evaluate(() => {
     const range = document.createRange();
@@ -221,8 +244,15 @@ try {
   await delay(400);
   keys('End','Up','Return');
   await waitPanel(d=>d.querySelector('#text').textContent==='ducks');
+  await waitPanel(d => !d.querySelector('#follow').hidden);
+  assert.equal(requests.length,7);
   assert.equal(await panel(d=>d.querySelector('#kind').textContent),'Selection');
   console.log('PASS native Chrome selection menu');
+  await options.bringToFront();
+  await options.selectOption('#activation','preview');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await page.bringToFront();
   const count = requests.length;
   await page.route('https://shortcuts.test/**',route=>route.fulfill({contentType:'text/html',body:'<article>A fresh page.</article>'}));
   await page.goto('https://shortcuts.test/');
@@ -286,6 +316,45 @@ try {
   await waitPanel(d=>d.querySelector('#notice').textContent.includes('Stopped'));
   assert.deepEqual(Object.keys(requests.at(-1).body).sort(),['messages','model','stream']);
   console.log('PASS settings, reset, save, selection and stop shortcuts');
+  const before = requests.length;
+  await options.bringToFront();
+  await options.selectOption('#activation','run');
+  await options.locator('.up').last().click();
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await page.bringToFront();
+  await page.goto('https://mail.google.com/mail/u/0/#inbox/def');
+  await icon.click();
+  await waitPanel(d => !d.querySelector('#follow').hidden);
+  assert.equal(requests.length,before+1);
+  assert.match(requests.at(-1).body.messages[0].content,/^Make an outline/);
+  await page.locator('.a3s').first().evaluate(el=>el.remove());
+  keys('alt+p');
+  await waitPanel(d=>d.querySelector('#title').textContent.includes('Open a message'));
+  assert.equal(requests.length,before+1);
+  console.log('PASS sidebar Gmail activation, reordered default and no send on unreadable source');
+  await options.bringToFront();
+  await options.selectOption('#mode','popup');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await options.waitForFunction(async () => !(await chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']})).length);
+  await page.bringToFront();
+  await page.goto('https://article.test/news');
+  const next = ctx.waitForEvent('page');
+  keys('alt+p');
+  const floating = await next;
+  await floating.waitForSelector('#follow:visible');
+  assert.equal(requests.length,before+2);
+  assert.match(requests.at(-1).body.messages[1].content,/The ducks have arrived/);
+  assert.equal(await floating.innerText('#run'),'Run again');
+  await floating.reload();
+  await floating.waitForFunction(()=>document.querySelector('#preset').options.length===2);
+  await floating.click('#refresh');
+  await floating.waitForSelector('#preview:visible');
+  assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
+  await delay(250);
+  assert.equal(requests.length,before+2,'reload and manual source preview must not replay a launch');
+  console.log('PASS popup shortcut, source window, reload and no replay');
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();

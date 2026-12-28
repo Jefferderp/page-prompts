@@ -1,4 +1,5 @@
 export const defaults = {
+  mode:'popup', activation:'run',
   base: 'https://api.openai.com/v1', api: 'chat', key: '', model: '',
   presets: [{
     name: 'Summarize',
@@ -49,7 +50,9 @@ export function validateParameters(p = {}) {
   }
 }
 
-export function validate({base, api, model, key, presets, parameters}) {
+export function validate({base, api, model, key, presets, parameters, mode, activation}) {
+  if (!['popup','sidebar'].includes(mode)) throw new Error('Select a display mode.');
+  if (!['run','preview'].includes(activation)) throw new Error('Select an activation behavior.');
   validateParameters(parameters);
   endpoint(base, api);
   if (!['chat', 'responses'].includes(api)) throw new Error('Select an API format.');
@@ -67,7 +70,7 @@ export async function load() {
   if (!settings) return structuredClone(defaults);
   const summary = settings.presets.find(p => p.name === 'Summarize' && p.prompt === originalSummary);
   if (summary) summary.prompt = defaults.presets[0].prompt;
-  return settings;
+  return {mode:defaults.mode, activation:defaults.activation, ...settings};
 }
 
 export function conversation(prompt, source) {

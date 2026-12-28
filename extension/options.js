@@ -3,7 +3,7 @@ import {access, endpoint, load, validate, efforts} from './settings.js';
 const $ = selector => document.querySelector(selector);
 const list = $('#presets');
 const status = $('#status');
-const fields = ['base','api','model','key'];
+const fields = ['base','api','model','key','mode','activation'];
 const settings = await load();
 for (const field of fields) $('#'+field).value = settings[field];
 
@@ -42,6 +42,10 @@ $('#parameters').addEventListener('invalid', () => { $('#parameters').open = tru
 
 function refresh() {
   status.textContent = '';
+  const name = list.querySelector('.name')?.value.trim() || 'First preset';
+  $('#behavior').textContent = $('#activation').value === 'run'
+    ? `“${name}” runs immediately. Activating Page Prompts sends the selected text or page content, including open emails, to your endpoint.`
+    : 'Review the source and choose a preset. Nothing goes to your endpoint until you click Run.';
   $('#chatOnly').hidden = $('#chatOnly').disabled = $('#api').value !== 'chat';
   const custom = controls.some(c => !c.matches(':disabled') && c.value !== '');
   $('#tuning').textContent = custom ? 'Custom' : 'Provider defaults';

@@ -5,6 +5,14 @@
 <header class="row"><img src="icon48.png" width="36" alt=""><h1>Page Prompts</h1><span class="muted">Settings</span></header>
 <form autocomplete="off">
 <section>
+<h2>On activation</h2>
+<div class="pair">
+<label>Display<select id="mode"><option value="popup">Floating popup</option><option value="sidebar">Side panel</option></select></label>
+<label>Action<select id="activation"><option value="run">Run first preset</option><option value="preview">Preview first</option></select></label>
+</div>
+<p class="hint" id="behavior"></p>
+</section>
+<section>
 <h2>Connection</h2>
 <label>Endpoint<input id="base" type="url" required spellcheck="false" placeholder="https://api.example.com/v1"></label>
 <div id="route" class="hint"></div>
@@ -45,13 +53,13 @@
 </form>
 <section><details id="shortcuts"><summary>Keyboard shortcuts</summary>
 <dl>
-<dt>Capture page or selection</dt><dd id="captureKeys"></dd>
+<dt>Activate on page or selection</dt><dd id="captureKeys"></dd>
 <dt>Open Settings</dt><dd id="settingsKeys"></dd>
 </dl>
 <button id="remap" type="button">Edit in Chrome</button>
-<p class="hint">Capture opens a preview. No text is sent until you run a preset.</p>
+<p class="hint">These shortcuts work in the popup and side panel.</p>
 <dl>
-<dt>Select preset in panel</dt><dd>1–9</dd>
+<dt>Select preset</dt><dd>1–9</dd>
 <dt>Run preset outside the text box</dt><dd>Ctrl/⌘ + Enter</dd>
 <dt>Focus follow-up</dt><dd>/</dd>
 <dt>Send follow-up</dt><dd>Enter</dd>

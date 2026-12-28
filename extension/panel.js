@@ -6,11 +6,14 @@ const limit = 120000;
 let settings = await load();
 let source, pending, revision = 0, history = [];
 const windowId = (await chrome.windows.getCurrent()).id;
-const launchKey = `launch:${windowId}`;
+const parent = new URLSearchParams(location.search).get('parent');
+const sourceWindow = parent ? Number(parent) : windowId;
+if (parent) $('keyHint').textContent = '1–9 selects · Ctrl/⌘ + Enter runs';
 
 function state() {
   $('run').disabled = !!pending || !source || !settings.model;
-  $('run').textContent = pending ? 'Running…' : 'Run';
+  const repeat = history.length && $('preset').selectedIndex === lastPreset;
+  $('run').textContent = pending ? 'Running…' : repeat ? 'Run again' : 'Run';
   $('stop').hidden = !pending;
   $('follow').hidden = !!pending || !history.length;
   $('preset').disabled = !!pending;
@@ -41,10 +44,11 @@ async function readSource(tabId, selection, current) {
   return video.result;
 }
 
-async function capture({tabId, selection}) {
+async function capture({tabId, selection, url, run}) {
   const current = ++revision;
   source = null;
   reset();
+  $('preset').selectedIndex = 0;
   $('title').textContent = 'Reading page…';
   $('kind').textContent = 'Source';
   $('preview').open = false;
@@ -54,11 +58,15 @@ async function capture({tabId, selection}) {
   let result;
   try {
     result = await readSource(tabId, selection, current);
+    if (url && !selection && (await chrome.tabs.get(tabId)).url !== url) {
+      result = {error:'Page changed. Activate Page Prompts again.'};
+    }
   } catch {
+    result = null;
     // Chrome's restricted pages and tabs without a user gesture are inaccessible.
   }
   if (current !== revision) return;
-  if (!result?.text) {
+  if (!result?.text?.trim()) {
     $('title').textContent = result?.error || 'Can’t read this tab. Right-click a regular web page and choose Page Prompts.';
     return;
   }
@@ -68,9 +76,12 @@ async function capture({tabId, selection}) {
   $('text').textContent = source.text;
   $('preview').hidden = false;
   $('count').textContent = `Preview · ${source.text.length.toLocaleString()} characters`;
-  $('warning').textContent = [result.warning, result.text.length > limit && 'Long source: only the first 120,000 characters will be sent.'].filter(Boolean).join(' ');
+  $('warning').textContent = [result.warning, result.text.length > limit && 'Long source: using only the first 120,000 characters.'].filter(Boolean).join(' ');
   state();
-  $('preset').focus({preventScroll:true});
+  if (run && settings.activation === 'run' && settings.model) {
+    $('preset').selectedIndex = 0;
+    send();
+  } else $('preset').focus({preventScroll:true});
 }
 
 // Render only a small formatting subset. No provider HTML or remote media.
@@ -87,10 +98,14 @@ function format(node, text) {
   }
 }
 
+let lastPreset;
 async function send(question) {
   if (!source || pending || !settings.model) return;
   const preset = settings.presets[$('preset').selectedIndex];
-  if (!question) reset();
+  if (!question) {
+    lastPreset = $('preset').selectedIndex;
+    reset();
+  }
   const messages = question ? [...history, {role:'user',content:question}] : conversation(preset.prompt, source);
   const controller = pending = new AbortController();
   state();
@@ -149,6 +164,7 @@ async function send(question) {
 }
 
 $('settings').onclick = () => chrome.runtime.openOptionsPage();
+$('preset').onchange = state;
 $('run').onclick = () => send();
 $('stop').onclick = () => pending?.abort();
 $('follow').onsubmit = event => {
@@ -176,29 +192,33 @@ document.addEventListener('keydown', event => {
   } else if (!modified && /^[1-9]$/.test(event.key) && !$('preset').disabled && Number(event.key) <= settings.presets.length) {
     event.preventDefault();
     $('preset').selectedIndex = Number(event.key) - 1;
+    state();
     $('preset').focus();
   }
 });
 $('refresh').onclick = async () => {
-  const [tab] = await chrome.tabs.query({active:true,windowId});
-  if (tab) capture({tabId:tab.id});
+  const [tab] = await chrome.tabs.query({active:true,windowId:sourceWindow});
+  if (tab) capture({tabId:tab.id,url:tab.url});
+  else $('notice').textContent = 'The original window is closed. Activate Page Prompts on another page.';
 };
 
-let lastLaunch;
-function launch(command) {
-  if (!command || command.id === lastLaunch) return;
-  lastLaunch = command.id;
-  chrome.storage.session.remove(launchKey);
-  if (Date.now() - command.time < 30000) capture(command);
+async function launch() {
+  const command = await chrome.runtime.sendMessage({take:windowId});
+  if (command) capture(command);
 }
 configure();
+chrome.runtime.onMessage.addListener(message => {
+  if (message?.ready === windowId) launch();
+});
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'session') launch(changes[launchKey]?.newValue);
   if (area === 'local' && changes.settings?.newValue) {
+    ++revision;
+    if (!source) $('title').textContent = 'Activate Page Prompts on a page or selection to begin.';
     settings = changes.settings.newValue;
     reset();
     configure();
+    if (parent && settings.mode === 'sidebar') window.close();
+    if (!parent && settings.mode === 'popup') window.close();
   }
 });
-const initial = await chrome.storage.session.get(launchKey);
-if (!lastLaunch) launch(initial[launchKey]);
+await launch();

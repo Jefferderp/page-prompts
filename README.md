@@ -1,14 +1,21 @@
 # Page Prompts
 
-Run reusable prompts on a page, selection, Gmail conversation, or YouTube transcript. Review the source and stream the answer in Chrome’s side panel. Ask follow-up questions without leaving the tab.
+Run reusable prompts on a page, selection, Gmail conversation, or YouTube transcript. One click runs the first preset and streams the answer in a movable, resizable popup or the Chrome side panel. Ask follow-up questions without leaving the tab.
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.1.3.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.3/page-prompts-1.1.3.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.2.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.2.0/page-prompts-1.2.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
 For an update, replace the files in the same folder and click Reload on the extension card.
+
+## On activation
+
+**New in 1.2:** Activating Page Prompts immediately sends the source to your configured endpoint, including after upgrading. Simply visiting a page, switching tabs or opening Settings does not.
+
+- **Display → Floating popup** (default) opens a separate Chrome window without resizing the page. Activate again in the same browser window to reuse the popup. Choose **Side panel** to dock results instead.
+- **Action → Run first preset** (default) runs **Summarize** unless you changed the preset order. Choose **Preview first** to review sensitive content before sending. Save changes to apply your choices.
 
 ## Connection
 
@@ -32,34 +39,34 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 
 - **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
 - **YouTube** — click the icon in the actions row under a desktop watch video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
-- **Gmail** — open an email and look just after **More** (⋮) in the toolbar above the message. Click the speech bubble with a sparkle. Hover to confirm **Page Prompts**, or press **Alt+P** if the button is missing. Check the preview: the subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
+- **Gmail** — open an email and look just after **More** (⋮) in the toolbar above the message. Click the speech bubble with a sparkle. Hover to confirm **Page Prompts**, or press **Alt+P** if the button is missing. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
-Choose **Summarize** or another preset and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
+To apply another preset to the same source, choose it and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
 
 **Summarize** asks for an overview followed by supporting details, with no fixed bullet limit. It asks for decisions and open questions in email threads. The new wording applies automatically if you kept the original name and instructions. Edited, renamed or removed presets stay as you left them.
 
-The panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** also works on tabs where access is already granted. A new capture or settings change clears the conversation. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
+The popup or panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** previews the active tab in the original browser window without sending, where access is already granted. A new capture or settings change clears the conversation. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
 
 ## Keyboard shortcuts
 
 | Where | Shortcut | Action |
 | --- | --- | --- |
-| Browser | Alt+P | Capture the selection or page for review, without sending |
+| Browser | Alt+P | Activate on the selection or page |
 | Browser | Alt+Shift+M | Open Settings |
-| Panel | 1–9 | Select a preset by position |
-| Panel | Ctrl+Enter | Run the selected preset |
-| Panel | / | Focus the follow-up box |
+| Popup or panel | 1–9 | Select a preset by position |
+| Popup or panel | Ctrl+Enter | Run the selected preset |
+| Popup or panel | / | Focus the follow-up box |
 | Follow-up box | Enter or Ctrl+Enter | Send the follow-up |
 | Follow-up box | Shift+Enter | Insert a new line |
-| Panel | Esc | Stop generating |
+| Popup or panel | Esc | Stop generating |
 | Settings | Ctrl+S | Save changes |
 
-On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard shortcuts** for actual assignments. If a browser shortcut is taken, assign a different one at `chrome://extensions/shortcuts`. Panel shortcuts require panel focus. If Chrome keeps focus on the page, press F6 to cycle into the panel. Numbers and `/` type normally in the follow-up box. No page-level key listeners are installed.
+On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard shortcuts** for actual assignments. If a browser shortcut is taken, assign a different one at `chrome://extensions/shortcuts`. Result shortcuts require focus in the popup or panel. If Chrome keeps focus on the page, press F6 to cycle into the panel. Numbers and `/` type normally in the follow-up box. No page-level key listeners are installed.
 
 ## Privacy and permissions
 
 - No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer.
-- Only **Run** or **Send** contacts your configured model server. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Review sensitive content before sending. Web content and model output are untrusted; check answers before acting on them.
+- With the default action, activation contacts your configured model server immediately. In **Preview first**, only **Run** or **Send** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
 - `activeTab` and `scripting` read ordinary pages on demand. Permanent access to `www.youtube.com` and `mail.google.com` supports the buttons. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
 
 ## Development
@@ -70,7 +77,7 @@ Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playw
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.1.3.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.2.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.

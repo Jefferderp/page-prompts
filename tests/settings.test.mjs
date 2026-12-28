@@ -2,6 +2,21 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {defaults, endpoint, access, validate, conversation, load} from '../extension/settings.js';
 
+test('new and upgraded profiles run the first preset in a popup unless configured otherwise', async t => {
+  let settings;
+  globalThis.chrome = {storage:{local:{get:async () => ({settings:structuredClone(settings)})}}};
+  t.after(() => {delete globalThis.chrome;});
+  assert.equal((await load()).mode, 'popup');
+  assert.equal((await load()).activation, 'run');
+  settings = {model:'local',presets:[{name:'Custom',prompt:'Translate.'}]};
+  assert.deepEqual(await load(), {...settings, mode:'popup', activation:'run'});
+  settings = {...defaults, ...settings, mode:'sidebar', activation:'preview'};
+  assert.deepEqual(await load(), settings);
+  assert.doesNotThrow(() => validate(settings));
+  assert.throws(() => validate({...settings,mode:'bogus'}));
+  assert.throws(() => validate({...settings,activation:'bogus'}));
+});
+
 test('Summarize asks for a summary before any formatting or source guidance', () => {
   const {prompt} = defaults.presets[0];
   assert.match(prompt, /^Summarize the /);
