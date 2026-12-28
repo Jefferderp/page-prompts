@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Page Prompts · Settings</title><link rel="icon" href="icon32.png"><link rel="stylesheet" href="style.css"><script type="module" src="options.js"></script></head>
+<body class="options"><main>
+<header class="row"><img src="icon48.png" width="36" alt=""><h1>Page Prompts</h1><span class="muted">Settings</span></header>
+<form autocomplete="off">
+<section>
+<h2>Connection</h2>
+<label>Endpoint<input id="base" type="url" required spellcheck="false" placeholder="https://api.example.com/v1"></label>
+<div id="route" class="hint"></div>
+<div class="pair"><label>API format<select id="api"><option value="chat">Chat Completions</option><option value="responses">Responses</option></select></label>
+<label>Model ID<input id="model" required spellcheck="false" placeholder="Your provider’s model name"></label></div>
+<label>API key <span class="muted">· optional</span><input id="key" type="password" autocomplete="new-password" spellcheck="false" placeholder="Key only, without Bearer"></label>
+<div class="hint">Stored unencrypted in this Chrome profile. Only use an endpoint you trust.</div>
+</section>
+<section><div class="row"><h2>Prompt presets</h2><button id="add" type="button">+ Add preset</button></div>
+<div class="hint">The first preset is the default. Page text is attached automatically.</div>
+<div id="presets"></div></section>
+<footer class="row"><span role="status" id="status"></span><button class="primary" id="save" disabled>Save changes</button></footer>
+</form></main>
+<template><div class="preset">
+<div class="row"><input class="name" required maxlength="64" placeholder="Preset name" aria-label="Preset name"><button type="button" class="up" title="Move up" aria-label="Move up">↑</button><button type="button" class="remove">Remove</button></div>
+<textarea class="prompt" required rows="5" placeholder="What should the model do?" aria-label="Instructions"></textarea></div></template>
+</body></html>

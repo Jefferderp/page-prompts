@@ -1,0 +1,7 @@
+{
+  "name": "page-prompts",
+  "private": true,
+  "type": "module",
+  "scripts": {"test": "node --test tests/*.test.mjs", "browser": "node tests/browser.mjs", "zip": "python3 release.py"},
+  "devDependencies": {"playwright-core": "1.58.2"}
+}

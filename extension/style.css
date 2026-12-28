@@ -1,0 +1,63 @@
+:root {
+  color-scheme: light dark;
+  --bg:#f5f7f6; --paper:#fff; --ink:#192b29; --dim:#586865; --line:#dbe3e0;
+  --green:#09675c; --on:#fff; --tint:#e3f4ee; --warn:#a23818;
+}
+@media(prefers-color-scheme:dark){
+  :root { --bg:#151b1b; --paper:#1d2626; --ink:#e5efec; --dim:#a6bbb6; --line:#394948;
+    --green:#93e1c5; --on:#102f2b; --tint:#243f39; --warn:#ffb395; }
+}
+* {box-sizing:border-box}
+[hidden] {display:none!important}
+body {margin:0; color:var(--ink); background:var(--bg); font:14px/1.55 system-ui,sans-serif; overflow-wrap:anywhere}
+h1,h2,p {margin:0}
+h1 {font-size:20px; letter-spacing:-.6px}
+h2 {font-size:17px; letter-spacing:-.35px}
+.row {display:flex; align-items:center; gap:10px}
+.row>:first-child:not(img),h1 {flex:1; min-width:0}
+.hint,.muted {font-weight:400; color:var(--dim); font-size:13px}
+.hint {margin-top:6px}
+input,textarea,button,select {font:inherit; color:inherit; border:1px solid var(--line); background:var(--paper); border-radius:10px; padding:9px 12px; max-width:100%; min-width:0}
+input,textarea,select {width:100%; display:block}
+textarea {resize:vertical}
+button,summary,select {cursor:pointer}
+button {color:var(--green); font-weight:600; line-height:1.4; white-space:nowrap}
+button:hover {background:var(--tint)}
+button.primary {background:var(--green); color:var(--on); border-color:transparent; padding-inline:19px}
+button.primary:hover {filter:brightness(1.1)}
+button:disabled {cursor:default; opacity:.5}
+:focus-visible {outline:2px solid var(--green); outline-offset:2px}
+section {background:var(--paper); border:1px solid var(--line); border-radius:18px; padding:24px; box-shadow:0 3px 9px #132b2705}
+.options main {width:min(680px, 94%); margin:0 auto}
+.options header {margin:32px 0 24px}
+.options section {margin-bottom:18px}
+label {font-weight:600; display:block; margin-top:16px; min-width:0}
+label>*:not(span) {margin-top:6px; font-weight:400}
+.pair {display:grid; grid-template-columns: 1fr 1fr; gap:16px}
+.preset {border-top:1px solid var(--line); padding-top:18px; margin-top:18px}
+.preset .name {font-weight:600}
+.prompt {margin-top:10px}
+.options footer {padding:0 16px 28px; color:var(--green)}
+.options input,.options select {min-height:42px}
+.remove:hover:not(:disabled) {color:var(--warn)}
+.error {color:var(--warn)}
+@media(max-width:540px){.pair {display:block} .options section {padding:16px}}
+.panel main {max-width:760px; margin:auto; padding:16px}
+.panel header {margin-bottom:12px}
+.panel h1 {font-size:17px}
+.panel button:not(.primary) {padding:6px 9px; font-size:13px; border-color:transparent; background:transparent}
+.panel button:not(.primary):hover {background:var(--tint)}
+.panel section {padding:14px 16px}
+.panel section h2 {margin:6px 0; line-height:1.35; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden}
+#kind {font-size:12px; font-weight:700; color:var(--green); letter-spacing:.04em; text-transform:uppercase}
+#count {font-size:13px; color:var(--dim)}
+#text {max-height:35vh; overflow:auto; white-space:pre-wrap; margin-top:12px; font-size:13px}
+.actions {margin-top:16px}
+#target {margin:8px 2px 24px}
+#notice {margin-block:12px}
+#answers article {border-top:1px solid var(--line); padding:14px 0}
+#answers .row {color:var(--green); font-weight:650; margin-bottom:6px}
+.output {white-space:pre-wrap; line-height:1.65; font-size:15px}
+.output code {border-radius:4px; background:var(--tint); padding:1px 3px}
+#follow {position:sticky; bottom:0; background:var(--bg); padding:8px 0; display:flex; align-items:center; gap:8px}
+#stop {position:sticky; bottom:12px; background:var(--paper); border:1px solid var(--line)}

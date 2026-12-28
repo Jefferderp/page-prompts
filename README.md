@@ -1,0 +1,48 @@
+# Page Prompts
+
+Run reusable prompts on a page, selection, Gmail conversation, or YouTube transcript. Review the source and stream the answer in Chrome’s side panel. Ask follow-up questions without leaving the tab.
+
+## Load unpacked
+
+1. Download **[page-prompts-1.0.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.0.0/page-prompts-1.0.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
+3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
+
+For an update, replace the files in the same folder and click Reload on the extension card.
+
+## Connection
+
+- **Endpoint** — one API base URL including any prefix, e.g. `https://api.openai.com/v1`, `http://localhost:1234/v1` or `https://your-server.example/api`. You can also paste the full Chat Completions or Responses URL. The selected format sets the suffix (`/chat/completions` or `/responses`); check the POST preview.
+- **Model ID** — the exact string accepted by the server. No fixed model list or discovery requests.
+- **API key** — raw key, without `Bearer`. Leave blank for keyless servers. Use HTTPS: plain HTTP exposes text and keys to anyone who can observe that connection.
+
+The API must accept `stream: true` and system/user messages. Both SSE and a single JSON answer are understood. Responses requests set `store: false`. No automated retries, redirects, image upload or provider-specific parameters. The request times out after five minutes.
+
+## Use
+
+- **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
+- **YouTube** — click the icon in the actions row under a desktop watch video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
+- **Gmail** — open an email and click the icon in the toolbar above it. Check the preview: the subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
+
+Choose **Summarize** or another preset and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
+
+The panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** also works on tabs where access is already granted. A new capture or settings change clears the conversation. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
+
+## Privacy and permissions
+
+- No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer.
+- Only **Run** or **Send** contacts your configured model server. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Review sensitive content before sending. Web content and model output are untrusted; check answers before acting on them.
+- `activeTab` and `scripting` read ordinary pages on demand. Permanent access to `www.youtube.com` and `mail.google.com` supports the buttons. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
+
+## Development
+
+Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playwright Core, `/usr/bin/chromium` and isolated fixtures. The headed Linux test also uses Xvfb and xdotool; its native menu navigation targets English Chromium 151. No real account or API credentials needed.
+
+```sh
+npm ci --ignore-scripts
+npm test
+xvfb-run -a npm run browser
+npm run zip  # Python 3; writes dist/page-prompts-1.0.0.zip
+```
+
+Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
