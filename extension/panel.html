@@ -13,14 +13,20 @@
 </section>
 <div id="answers"></div>
 <div id="notice" class="error" role="status"></div>
-<button hidden id="stop"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect width="12" height="12" rx="2"/></svg>Stop generating</button>
 <footer>
+<div id="activity">
+<span id="queueCount" class="muted" role="status"></span>
+<button hidden id="retryQueue" title="Retry the interrupted turn and resume the queue">Retry</button>
+<button hidden id="clearQueue" aria-label="Clear queued messages">Clear</button>
+<button hidden id="stop"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect width="12" height="12" rx="2"/></svg>Stop generating</button>
+</div>
 <div id="target" class="hint"></div>
 <form hidden id="follow">
 <textarea id="question" aria-label="Question" rows="1" placeholder="Ask about this source…"></textarea>
 <select aria-label="Prompt preset" title="Select preset (1–9)" id="preset"></select>
 <button type="submit" id="run" class="primary" title="Run (Ctrl/⌘ + Enter)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
 <button type="submit" id="send" class="primary" hidden>Send</button>
+<button type="submit" id="queue" class="primary" title="Send after earlier replies finish" hidden>Queue</button>
 </form>
 <div id="keyHint" class="hint" hidden>F6 cycles focus · 1–9 selects · Ctrl/⌘ + Enter runs</div>
 </footer>

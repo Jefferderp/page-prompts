@@ -17,24 +17,32 @@ if (floating) {
 const {setSource} = await import('./theme.js');
 document.body.hidden = false;
 let settings = await load();
-let source, pending, revision = 0, history = [];
+let source, pending, paused, revision = 0, history = [];
+const queue = [];
 const target = floating ? `tab:${tab.id}` : (await chrome.windows.getCurrent()).id;
 
 function state() {
-  const first = !history.length;
+  const busy = !!pending || !!paused;
+  const first = !busy && !history.length;
   const custom = !!$('question').value.trim();
-  const ready = !pending && !!source && !!settings.model;
+  const ready = !busy && !!source && !!settings.model;
   $('stop').hidden = !pending;
   for (const button of $('answers').querySelectorAll('.regenerate')) button.disabled = !ready;
-  $('follow').hidden = !ready;
-  $('target').hidden = !first || !!pending;
+  $('follow').hidden = !source || !settings.model;
+  $('target').hidden = !first;
+  $('queue').hidden = !busy;
+  $('queue').disabled = !custom;
+  const count = queue.length ? `${queue.length} queued${paused ? ' · paused' : ''}` : paused ? 'Interrupted' : '';
+  if ($('queueCount').textContent !== count) $('queueCount').textContent = count;
+  $('retryQueue').hidden = !paused;
+  $('clearQueue').hidden = !queue.length && !paused;
   $('keyHint').hidden = !ready || !first || custom;
   $('preset').hidden = !first || custom;
   $('preset').disabled = !ready || !first || custom;
   $('run').hidden = !first;
   $('run').disabled = !ready || !first;
   $('run').textContent = custom ? 'Send' : 'Run';
-  $('send').hidden = first;
+  $('send').hidden = first || busy;
   $('send').disabled = !ready || first;
   $('question').placeholder = first ? 'Type a question or use a preset…' : 'Ask a follow-up…';
   $('question').setAttribute('aria-label',first ? 'Question' : 'Follow-up');
@@ -51,6 +59,8 @@ function reset() {
   $('confirmReplace').onclick = null;
   pending?.abort();
   pending = null;
+  paused = null;
+  queue.length = 0;
   history = [];
   $('question').value = '';
   $('answers').replaceChildren();
@@ -185,7 +195,7 @@ async function reply(messages, question, replaceFrom) {
     if (controller !== pending) return;
     // Only a new conversation needs to load photos. Replays and follow-ups
     // already contain the original multimodal message, in order.
-    if (!history.length && source.images.length) {
+    if (!history.length && source.images.length && typeof messages[1].content === 'string') {
       output.textContent = 'Preparing images…';
       messages[1].content = await photoContent(messages[1].content,source.images,settings.api,controller.signal);
       if (controller !== pending) return;
@@ -201,7 +211,6 @@ async function reply(messages, question, replaceFrom) {
     });
     if (controller !== pending) return;
     history = [...messages, {role:'assistant',content:answer}];
-    if (!replaceFrom) $('question').value = '';
     const retry = document.createElement('button');
     retry.className = 'regenerate';
     retry.textContent = 'Regenerate';
@@ -223,6 +232,14 @@ async function reply(messages, question, replaceFrom) {
     const reason = controller.signal.reason;
     const status = reason === 'timeout' ? 'Request timed out.' : reason ? 'Stopped.' : error.message;
     $('notice').textContent = replaceFrom ? `${status} Original answer kept.` : (partial ? 'Partial answer. ' : '') + status;
+    if (queue.length || (!replaceFrom && question && $('question').value)) {
+      // Retry the interrupted request, never a follow-up against partial history.
+      paused = () => {
+        if (!replaceFrom) card.remove();
+        reply(messages,question,replaceFrom);
+      };
+    } else if (!replaceFrom && !$('question').value) $('question').value = question;
+    return;
   } finally {
     clearTimeout(timeout);
     if (paint !== undefined) flush();
@@ -231,6 +248,9 @@ async function reply(messages, question, replaceFrom) {
       state();
     }
   }
+  // Only a successful, still-current turn reaches here. Build context at
+  // dispatch time, after the complete assistant message is in history.
+  if (queue.length) send(queue.shift());
 }
 
 $('settings').onclick = () => chrome.runtime.openOptionsPage();
@@ -240,10 +260,25 @@ $('replace').onclose = () => {
 };
 $('question').oninput = state;
 $('stop').onclick = () => pending?.abort();
+$('retryQueue').onclick = () => {
+  const retry = paused;
+  paused = null;
+  retry?.();
+};
+$('clearQueue').onclick = () => {
+  paused = null;
+  queue.length = 0;
+  state();
+};
 $('follow').onsubmit = event => {
   event.preventDefault();
   const question = $('question').value.trim();
-  if (!$('follow').hidden) send(question);
+  if ($('follow').hidden || (!question && (pending || paused || history.length))) return;
+  $('question').value = '';
+  if (pending || paused) {
+    queue.push(question);
+    state();
+  } else send(question);
 };
 document.addEventListener('keydown', event => {
   if ($('replace').open) return;

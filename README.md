@@ -64,7 +64,9 @@ Both API formats use these settings for prompts, follow-ups and regeneration. Le
 
 Site buttons appear automatically in both display modes and remain after closing the popup. The Chrome toolbar, **Alt+P** and right-click menu still work. On X, use the post button rather than page capture to target a single post.
 
-Click the source row to see the full title, character count and captured text. **Preview first** puts the preset picker and **Run** inside the bottom composer. Alternatively type your own question and send it instead of a preset. After the first answer, only the follow-up box remains. Press Enter to send, Shift+Enter for a new line. To start over, use **↻ Use current tab** to clear the conversation and preview a fresh capture. Add, remove, edit or reorder presets in Settings.
+Click the source row to see the full title, character count and captured text. **Preview first** puts the preset picker and **Run** inside the bottom composer. Alternatively type your own question and send it instead of a preset. The follow-up box appears as soon as the first request starts. Press Enter to send, Shift+Enter for a new line.
+
+**Queue follow-ups** while an answer streams using Enter or **Queue**. Questions go to the model one at a time, in order, each with the previous answer in full. You can keep typing a draft while the queue runs. **Clear** removes waiting messages without stopping a running request. If you stop a reply or a request fails, the queue pauses. **Retry** repeats the interrupted turn before sending the waiting questions. To start over, use **↻ Use current tab** to clear the conversation and preview a fresh capture. Add, remove, edit or reorder presets in Settings.
 
 **Regenerate** next to **Copy** replays the original request for that answer, including its source and preceding conversation, without reading the page again. Your draft stays in the composer. For an earlier answer, confirm before replacing it and removing later turns. Stopping a regeneration or encountering an error restores the original conversation.
 

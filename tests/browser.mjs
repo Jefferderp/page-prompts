@@ -28,7 +28,7 @@ server.on('request', async (req,res) => {
     stream.push = delta => data(answers ? {type:'response.output_text.delta',delta} : {choices:[{delta:{content:delta}}]});
     stream.end = () => res.end(answers ? 'data: {"type":"response.completed"}\n\n' : 'data: [DONE]\n\n');
     stream.fail = () => res.end(); // EOF without a completion marker
-    stream.push(markdown[0]);
+    if (!stream.holdFirst) stream.push(markdown[0]);
     return;
   }
   if (req.url.endsWith('responses')) {
@@ -151,6 +151,7 @@ try {
   };
   const first = await frameIn(page);
   await first.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
+  assert.equal(await first.isVisible('#question[aria-label="Follow-up"]'),true,'composer available during first stream');
   await page.keyboard.press('Escape');
   assert.equal(await first.locator('#stop').getAttribute('aria-keyshortcuts'),null);
   await first.waitForSelector('#send:visible');
@@ -223,7 +224,8 @@ try {
       /px, /.test(d.defaultView.getComputedStyle(button).boxShadow) &&
       parseFloat(d.defaultView.getComputedStyle(button).fontSize) >= 15.6 && box.height >= 38 &&
       Math.abs(d.documentElement.clientWidth - box.right - 16) <= 1 &&
-      Math.abs(d.defaultView.innerHeight - box.bottom - 16) <= 1;
+      box.bottom <= d.querySelector('#follow').getBoundingClientRect().top &&
+      d.querySelector('#follow').getBoundingClientRect().bottom <= d.defaultView.innerHeight;
   };
 
   await popup.waitForSelector('#follow:visible');
@@ -319,7 +321,7 @@ try {
   console.log('PASS trusted Gmail launch, scoped capture, preview and Chat stream');
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await panel(d => {d.querySelector('#question').value='What else?'; d.querySelector('#follow').requestSubmit()});
-  await waitPanel(d => d.querySelectorAll('.output').length === 2 && !d.querySelector('#follow').hidden);
+  await waitPanel(d => d.querySelectorAll('.output').length === 2 && d.querySelector('#stop').hidden);
   assert.deepEqual(requests[1].body.messages.slice(-2),[{role:'assistant',content:'First answer **complete**'},{role:'user',content:'What else?'}]);
   assert.equal(requests[1].body.top_p,0.85);
   assert.deepEqual(requests[1].body.provider,provider);
@@ -416,9 +418,17 @@ try {
   await scrollReply();
   assert.ok(await panel(checkStop));
   assert.ok(await popup.evaluate(()=>document.querySelector('pre').getBoundingClientRect().bottom < document.querySelector('#stop').getBoundingClientRect().top));
+  await popup.fill('#question','Not before the answer finishes');
+  await popup.press('#question','Enter');
+  await popup.fill('#question','my draft');
   await popup.getByRole('button',{name:'Stop generating'}).click();
   stream = null;
   await waitPanel(d=>d.querySelector('#notice').textContent.includes('Stopped'));
+  assert.equal(await popup.isVisible('#retryQueue'),true,'Stop pauses the queue until retry');
+  assert.equal(requests.length,3);
+  await popup.click('#clearQueue');
+  assert.equal(await popup.inputValue('#question'),'my draft');
+  assert.equal(await popup.isVisible('#retryQueue'),false);
   await scrollReply();
   assert.equal(await popup.innerText('.output pre code'),'const x = "<b>";');
   console.log('PASS follow-up context and mid-stream cancellation');
@@ -450,7 +460,7 @@ try {
   assert.equal(await popup.isVisible('#stop'),true);
   stream.end();
   stream = null;
-  await waitPanel(d => !d.querySelector('#follow').hidden);
+  await waitPanel(d => !d.querySelector('#send').hidden);
   assert.equal(await popup.innerText('.output th:first-child'),'Team');
   await popup.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:text=>window.copied=text}}));
   await popup.getByRole('button',{name:'Copy',exact:true}).click();
@@ -464,7 +474,7 @@ try {
   await popup.waitForSelector('#preset:visible');
   await popup.selectOption('#preset',{index:1});
   await popup.click('#run');
-  await waitPanel(d => !d.querySelector('#follow').hidden);
+  await waitPanel(d => !d.querySelector('#send').hidden);
   const last = requests.at(-1);
   assert.equal(last.path,'/v1/responses');
   assert.equal(last.auth,undefined);
@@ -498,7 +508,7 @@ try {
   // Chromium 151, English: Page Prompts precedes View page source and Inspect.
   keys('End','Up','Up','Return');
   await waitPanel(d => d?.querySelector('#text')?.textContent==='The ducks have arrived.');
-  await waitPanel(d => !d.querySelector('#follow').hidden);
+  await waitPanel(d => !d.querySelector('#send').hidden);
   assert.match(requests.at(-1).body.input[1].content,/The ducks have arrived/);
   assert.equal(requests.length,6);
   await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(30, 30, 46)');
@@ -521,7 +531,7 @@ try {
   await delay(400);
   keys('End','Up','Return');
   await waitPanel(d=>d.querySelector('#text').textContent==='ducks');
-  await waitPanel(d => !d.querySelector('#follow').hidden);
+  await waitPanel(d => !d.querySelector('#send').hidden);
   assert.equal(requests.length,7);
   assert.equal(await panel(d=>d.querySelector('#kind').textContent),'Selection');
   console.log('PASS native Chrome selection menu');
@@ -565,17 +575,59 @@ try {
   await waitPanel(d=>d.querySelector('#question').value==='1\n2');
   assert.equal(await panel(d=>d.querySelector('#preset').selectedIndex),1);
   keys('Return');
-  await waitPanel(d=>d.querySelectorAll('.output').length===2 && !d.querySelector('#follow').hidden);
+  await waitPanel(d=>d.querySelectorAll('.output').length===2 && d.querySelector('#stop').hidden);
   assert.deepEqual(requests.at(-1).body.input.at(-1),{role:'user',content:'1\n2'});
   console.log('PASS native capture, preset, run and multi-line follow-up shortcuts');
   const previous = requests.at(-1);
   await panel(d=>d.querySelector('article:last-child .regenerate')?.click());
-  await waitPanel(d=>!d.querySelector('#follow').hidden);
+  await waitPanel(d=>d.querySelector('#stop').hidden);
   assert.notEqual(requests.at(-1),previous,'Regenerate must submit a new request');
   assert.deepEqual(requests.at(-1),previous,'Responses must replay exactly the same context');
   assert.deepEqual(requests.at(-1).body.provider,provider);
   assert.equal(await panel(d=>d.querySelectorAll('article').length),2);
   console.log('PASS side panel follow-up regeneration with Responses');
+  stream = {};
+  const sideStart = requests.length;
+  await panel(d=>d.querySelector('article:last-child .regenerate').click());
+  await waitPanel(d=>!!d.querySelector('article:last-child h2'));
+  await panel(d=>{d.querySelector('#question').value='After the retry'; d.querySelector('#follow').requestSubmit()});
+  stream.fail();
+  await waitPanel(d=>d.querySelector('#stop').hidden);
+  assert.equal(requests.length,sideStart+1);
+  assert.ok(await panel(d=>!d.querySelector('#retryQueue').hidden));
+  await panel(d=>d.querySelector('#retryQueue').click());
+  await waitPanel(d=>!!d.querySelector('article:last-child h2'));
+  assert.deepEqual(requests.at(-1),previous);
+  stream.end();
+  stream = null;
+  await waitPanel(d=>d.querySelectorAll('.regenerate').length===3 && d.querySelector('#stop').hidden);
+  assert.equal(requests.length,sideStart+3);
+  assert.deepEqual(requests.at(-1).body.input.slice(-2),[{role:'assistant',content:markdown[0]},{role:'user',content:'After the retry'}]);
+  console.log('PASS side panel queue paused on failed regeneration and resumed after retry');
+  stream = {};
+  await panel(d=>d.querySelector('article:last-child .regenerate').click());
+  await waitPanel(d=>!!d.querySelector('article:last-child h2'));
+  await panel(d=>{
+    d.querySelector('#question').value='Last in queue';
+    d.querySelector('#follow').requestSubmit();
+    d.querySelector('#question').value='Keep this draft';
+  });
+  stream.holdFirst = true;
+  stream.end();
+  await waitPanel(d=>d.querySelectorAll('article').length===4);
+  for (let i=0; i<60 && requests.length<sideStart+5; i++) await delay(50);
+  const interrupted = requests.at(-1);
+  assert.equal(interrupted.body.input.at(-1).content,'Last in queue');
+  stream.fail();
+  stream = null;
+  await waitPanel(d=>d.querySelector('#stop').hidden);
+  assert.ok(await panel(d=>!d.querySelector('#retryQueue').hidden),'last question recoverable despite newer draft');
+  await panel(d=>d.querySelector('#retryQueue').click());
+  await waitPanel(d=>d.querySelectorAll('.regenerate').length===4 && d.querySelector('#stop').hidden);
+  assert.equal(requests.length,sideStart+6);
+  assert.deepEqual(requests.at(-1),interrupted);
+  assert.equal(await panel(d=>d.querySelector('#question').value),'Keep this draft');
+  console.log('PASS retry of last queued question after failure before first token, newer draft preserved');
   keys('alt+shift+m');
   await options.waitForFunction(async ()=>(await chrome.tabs.getCurrent()).active);
   await options.click('#shortcuts summary');
@@ -875,6 +927,19 @@ try {
   assert.equal(requests.at(-1).body.messages[1].content,'Post: @user0\n\nFirst post');
   assert.equal(requests.length,initialPosts+2);
   assert.equal(await postPanel.locator('article').count(),1);
+  stream = {};
+  await postPanel.fill('#question','Still on the first post');
+  await postPanel.press('#question','Enter');
+  await postPanel.waitForSelector('.output h2');
+  await postPanel.fill('#question','Private to first post');
+  await postPanel.press('#question','Enter');
+  stream = null;
+  await icon.last().click();
+  await postPanel.waitForFunction(()=>document.querySelector('#text').textContent.startsWith('Second post'));
+  await postPanel.waitForSelector('#send:visible');
+  assert.equal(requests.length,initialPosts+4);
+  assert.equal(await postPanel.innerText('#queueCount'),'');
+  assert.equal(requests.at(-1).body.messages.length,2);
   console.log('PASS X popup, exact post requests, repeat suppression and switching posts');
   // Real extension frame + loopback endpoint. Use distinct bytes to check
   // order and ensure regeneration reuses the captured attachments.
@@ -907,9 +972,21 @@ try {
       el.append(card);
     }, Array.from({length:10},(_,i)=>photo(i+1)));
     fetched.length=0;
+    stream = {};
+    const baseline = requests.length;
     await icon.first().click();
     const panel = await frameIn(page);
-    await panel.waitForSelector('#send:visible');
+    await panel.waitForSelector('.output h2');
+    assert.equal(await panel.isVisible('#question'),true);
+    await panel.fill('#question','What is in the first image?');
+    await panel.press('#question','Enter');
+    assert.equal(await panel.inputValue('#question'),'');
+    await panel.fill('#question','Compare it with the last one.');
+    await panel.getByRole('button',{name:'Queue',exact:true}).click();
+    await panel.press('#question','Enter'); // blank submission
+    await panel.getByText('2 queued',{exact:true}).waitFor();
+    await panel.fill('#question','unsent draft');
+    assert.equal(requests.length,baseline+1);
     const ids = [1,2,3,4,7,8,9,10];
     const expected = [{type:api==='chat'?'text':'input_text',text:'Post: @user0\n\nFirst post\n\nQuoted post by @ada (images 6, 7, 8):\nEvidence'},...ids.map(n=>{
       const url=`data:image/jpeg;base64,${bytes(n).toString('base64')}`;
@@ -918,11 +995,28 @@ try {
     const sent = () => requests.at(-1).body[api==='chat'?'messages':'input'];
     assert.deepEqual(sent()[1].content,expected);
     assert.match(await panel.textContent('#count'),/8 images/);
-    await panel.fill('#question','What is in the first image?');
-    await panel.press('#question','Enter');
-    await panel.locator('.regenerate').nth(1).waitFor();
-    assert.deepEqual(sent()[1].content,expected);
-    assert.equal(sent()[3].content,'What is in the first image?');
+    const context = sent().slice();
+    for (const [i,question] of ['What is in the first image?','Compare it with the last one.','Any caveats?'].entries()) {
+      const suffix = ` response ${i}**`;
+      stream.push(suffix);
+      stream.end();
+      await panel.locator('.output h2').nth(i+1).waitFor();
+      assert.equal(requests.length,baseline+i+2);
+      context.push({role:'assistant',content:markdown[0]+suffix},{role:'user',content:question});
+      assert.deepEqual(sent(),context);
+      if (!i) {
+        assert.equal(await panel.inputValue('#question'),'unsent draft');
+        await panel.fill('#question','Any caveats?');
+        await panel.press('#question','Enter');
+        await panel.fill('#question','keep typing');
+      }
+    }
+    stream.end();
+    stream = null;
+    await panel.waitForSelector('#send:visible');
+    assert.equal(await panel.inputValue('#question'),'keep typing');
+    assert.equal(requests.length,baseline+4);
+    console.log('PASS',api,'three follow-ups released one at a time with completed context and draft preserved');
     await panel.locator('.regenerate').last().click();
     await panel.waitForSelector('#send:visible');
     assert.deepEqual(sent()[1].content,expected);
