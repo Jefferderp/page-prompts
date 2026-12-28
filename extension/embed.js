@@ -1,5 +1,5 @@
-// Loaded in the isolated world immediately before overlay.js on supported sites.
-globalThis.mountPagePromptsButton = signal => {
+// One launcher per supported top-level document, independent of the popup.
+(() => {
   const mail = location.origin === 'https://mail.google.com';
   if (!mail && location.origin !== 'https://www.youtube.com') return;
   const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
@@ -31,7 +31,7 @@ globalThis.mountPagePromptsButton = signal => {
   button.onblur = () => button.style.outline = '';
   button.onclick = async event => {
     event.stopPropagation();
-    if (!event.isTrusted || signal.aborted) return;
+    if (!event.isTrusted) return;
     try {
       if (await chrome.runtime.sendMessage('open')) return;
     } catch { /* the extension may have been reloaded */ }
@@ -46,7 +46,7 @@ globalThis.mountPagePromptsButton = signal => {
     divider.style.cssText = 'width:1px;height:20px;margin-inline:8px;background:currentColor;opacity:.25';
     divider.setAttribute('aria-hidden','true');
     group.append(divider,button);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule,{signal});
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule);
   }
 
   // Gmail can paint light icons on a dark surface while still inheriting black text.
@@ -107,7 +107,6 @@ globalThis.mountPagePromptsButton = signal => {
 
   let timer;
   function schedule() {
-    if (signal.aborted) return;
     timer ??= setTimeout(() => {
       timer = null;
       if (mail) return mountMail();
@@ -117,14 +116,8 @@ globalThis.mountPagePromptsButton = signal => {
     }, 150);
   }
   const updates = new MutationObserver(schedule);
-  signal.addEventListener('abort',() => {
-    clearTimeout(timer);
-    updates.disconnect();
-    theme.disconnect();
-    button.remove();
-    group.remove();
-  },{once:true});
   updates.observe(document,{childList:true, subtree:true});
-  for (const event of ['yt-navigate-finish','hashchange','popstate','resize']) window.addEventListener(event,schedule,{capture:true,signal});
+  for (const event of ['yt-navigate-finish','hashchange','popstate','resize']) window.addEventListener(event,schedule,true);
+  window.navigation?.addEventListener('currententrychange',schedule);
   schedule();
-};
+})();

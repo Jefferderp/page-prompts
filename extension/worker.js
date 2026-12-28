@@ -29,10 +29,7 @@ async function show(tab, selection, settings) {
   if (sidebar) {
     await chrome.sidePanel.open({windowId:tab.windowId});
   } else {
-    // No automatic content scripts. Only the popup owns in-page controls.
-    const files = ['overlay.js'];
-    if (/^https:\/\/(mail\.google\.com|www\.youtube\.com)\//.test(tab.url)) files.unshift('embed.js');
-    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},files});
+    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},files:['overlay.js']});
     // Only the activation that mounted the popup can queue a capture. A
     // second click during startup must also leave the pending launch alone.
     if (frame.result?.reused) return;

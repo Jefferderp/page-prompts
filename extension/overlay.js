@@ -1,8 +1,6 @@
 // Runs only on activation, in the top document's isolated world. Keep the
 // extension frame in a closed shadow root, outside the site's CSS and capture.
 (() => {
-  let mountButton = globalThis.mountPagePromptsButton;
-  delete globalThis.mountPagePromptsButton;
   const existing = globalThis.pagePromptsOverlay;
   if (existing?.host.isConnected) {
     if (!existing.host.matches(':popover-open')) existing.host.showPopover();
@@ -94,8 +92,6 @@
       const css = style.cssRules[0].style;
       css.setProperty('visibility','visible','important');
       css.setProperty('pointer-events','auto','important');
-      mountButton?.(lifetime.signal);
-      mountButton = undefined;
       clearTimeout(mountTimeout);
       respond(true);
     } else if (message === 'close') {

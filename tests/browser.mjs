@@ -134,10 +134,13 @@ try {
     <div hidden><div class="a3s">Hidden</div></div></div>`}));
   await page.goto('https://mail.google.com/mail/u/0/#inbox/abc');
   const icon = page.locator('[title="Page Prompts"]');
+  await icon.waitFor();
+  await icon.evaluate(button => button.click());
   await delay(400);
-  assert.equal(await icon.count(),0);
+  assert.equal(page.frames().length,1,'a synthetic click must not open the popup');
+  assert.equal(requests.length,0,'idle Gmail must not send a prompt');
   const tabCount = ctx.pages().length;
-  keys('alt+p');
+  await icon.click();
   // Change just the toolbar surface, leaving the inherited text color dark.
   const toolbar = page.locator('[role=toolbar]');
   await icon.waitFor();
@@ -433,7 +436,7 @@ try {
   await page.route('https://www.youtube.com/**',route => route.fulfill({contentType:'text/html',body:`<ytd-watch-flexy video-id="q123"><ytd-watch-metadata><h1>Solar panels</h1><div id="actions"><div id="top-level-buttons-computed"><button>Share</button></div></div></ytd-watch-metadata><ytd-transcript-segment-renderer><span class="segment-text">Test transcript</span></ytd-transcript-segment-renderer></ytd-watch-flexy>`}));
   await page.goto('https://www.youtube.com/watch?v=q123');
   stream = {};
-  keys('alt+p');
+  await icon.click();
   popup = await frameIn(page);
   await icon.waitFor();
   await waitPanel(d => d.querySelector('#text')?.textContent==='Test transcript');
@@ -485,7 +488,7 @@ try {
   await options.click('#save');
   await options.locator('#status').getByText('Saved').waitFor();
   if (!popup.isDetached()) await page.waitForEvent('framedetached',f=>f===popup);
-  await icon.waitFor({state:'detached'});
+  assert.equal(await icon.count(),1,'switching to the side panel keeps the YouTube launcher');
   popup = null;
   await page.bringToFront();
   await page.route('https://article.test/**',route=>route.fulfill({contentType:'text/html',body:'<article>The ducks have arrived.</article><aside>Ads</aside>'}));
@@ -607,14 +610,18 @@ try {
   await options.locator('#status').getByText('Saved').waitFor();
   await page.bringToFront();
   await page.goto('https://mail.google.com/mail/u/0/#inbox/def');
+  // Compare like for like: the launcher's inline background changes on hover.
+  await icon.hover();
+  await page.waitForSelector('[title="Page Prompts"]:hover');
   const mailHTML = await page.content();
-  keys('alt+p');
+  await icon.click();
   await waitPanel(d => d.querySelector('#kind').textContent==='Email' && !d.querySelector('#send').hidden && !d.querySelector('#follow').hidden);
   assert.equal(await page.content(),mailHTML);
-  assert.equal(await icon.count(),0);
+  assert.equal(await icon.count(),1);
   assert.equal(requests.length,before+1);
   assert.match(requests.at(-1).body.messages[0].content,/^Make an outline/);
   await page.locator('.a3s').first().evaluate(el=>el.remove());
+  await icon.waitFor({state:'detached'});
   keys('alt+p');
   await waitPanel(d=>d.querySelector('#title').textContent.includes('Open a message'));
   assert.equal(requests.length,before+1);

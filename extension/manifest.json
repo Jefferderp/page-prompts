@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Page Prompts",
   "description": "Run your own prompts on web pages, selections, YouTube transcripts and Gmail messages with an OpenAI-compatible endpoint.",
-  "version": "1.11.0",
+  "version": "1.12.0",
   "minimum_chrome_version": "124",
   "icons": {"16":"icon16.png","32":"icon32.png","48":"icon48.png","128":"icon128.png"},
   "action": {"default_title":"Page Prompts"},
@@ -11,6 +11,8 @@
     "open-settings": {"suggested_key":{"default":"Alt+Shift+M"},"description":"Open Page Prompts settings"}
   },
   "permissions": ["activeTab", "contextMenus", "scripting", "sidePanel", "storage"],
+  "host_permissions": ["https://mail.google.com/*", "https://www.youtube.com/*"],
+  "content_scripts": [{"matches":["https://mail.google.com/*","https://www.youtube.com/*"],"js":["embed.js"]}],
   "optional_host_permissions": ["http://*/*", "https://*/*"],
   "background": {"service_worker":"worker.js"},
   "web_accessible_resources": [{"resources":["panel.html"],"matches":["http://*/*","https://*/*","file:///*"]}],

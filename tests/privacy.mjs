@@ -19,14 +19,17 @@ try {
   for (const [url,body] of [
     ['https://mail.google.com/mail/u/0/#inbox/test','<div role="main"><div role="toolbar"><button>Archive</button></div><h2 class="hP">Plan</h2><div class="a3s">Agenda</div></div>'],
     ['https://www.youtube.com/watch?v=q123','<ytd-watch-flexy video-id="q123"><ytd-watch-metadata><h1>Trip</h1><div id="actions"><button>Share</button></div></ytd-watch-metadata><ytd-transcript-segment-renderer><span class="segment-text">Captions</span></ytd-transcript-segment-renderer></ytd-watch-flexy>'],
-    ['https://article.test/story','<article>Morning news</article>']
+    ['https://article.test/story','<article>Morning news</article>'],
+    ['https://mail.google.com.example.test/mail/','<div role="main"><div role="toolbar"><button>Archive</button></div><div class="a3s">Agenda</div></div>']
   ]) {
     const page = await ctx.newPage();
     const html = `<!DOCTYPE html><html><head><title>Fixture</title></head><body>${body}</body></html>`;
     await page.route(new URL(url).origin+'/**',route => route.fulfill({contentType:'text/html',body:html}));
     await page.goto(url);
     const cdp = await ctx.newCDPSession(page);
-    const clean = async () => {
+    const supported = ['mail.google.com','www.youtube.com'].includes(new URL(url).hostname);
+    const button = page.locator('button[title="Page Prompts"]');
+    const checkIdle = async () => {
       // Allow deferred toolbar mounts, then exercise SPA and resize observers.
       await page.evaluate(() => {
         document.body.appendChild(document.createElement('i')).remove();
@@ -34,37 +37,45 @@ try {
         document.dispatchEvent(new Event('yt-navigate-finish'));
       });
       await delay(450);
-      assert.equal(await page.content(),html);
+      assert.equal(await button.count(),supported ? 1 : 0,`idle button on ${url}`);
+      if (supported) assert.ok(await button.isVisible());
+      else assert.equal(await page.content(),html);
+      assert.equal(page.frames().length,1);
+      assert.equal(await page.locator('html > [popover]').count(),0);
       assert.equal(await page.evaluate(() => document.styleSheets.length + document.adoptedStyleSheets.length),0);
       const {data} = await cdp.send('Page.captureSnapshot',{format:'mhtml'});
       const archive = data.replace(/=\r?\n/g,'').replace(/=([\da-f]{2})/gi,(_,hex)=>String.fromCharCode(parseInt(hex,16)));
       assert.ok(archive.includes('Fixture'));
-      assert.doesNotMatch(archive,/Page Prompts|page-prompts|chrome-extension:|panel\.html/i);
+      if (!supported) assert.doesNotMatch(archive,/Page Prompts|page-prompts/i);
+      assert.doesNotMatch(archive,/chrome-extension:|panel\.html/i);
       assert.ok(!archive.includes(id));
     };
-    await clean();
+    await checkIdle();
     const activate = async () => {
       const shown = page.waitForEvent('framenavigated',f=>f.url().startsWith(`chrome-extension://${id}/panel.html#`));
-      execFileSync('xdotool',['key','alt+p']);
+      if (supported) await button.click();
+      else execFileSync('xdotool',['key','alt+p']);
       const popup = await shown;
       await popup.waitForSelector('#close:visible');
-      if (!url.includes('article.test')) await page.waitForSelector('[title="Page Prompts"]');
+      assert.equal(await button.count(),supported ? 1 : 0);
       return popup;
     };
     const popup = await activate();
-    await popup.click('#close');
-    await clean();
+    // Exercise normal keyboard dismissal, independent of iframe hover timing.
+    await Promise.all([page.waitForEvent('framedetached',f=>f===popup), popup.press('#close','Enter')]);
+    await checkIdle();
     await activate();
     await page.evaluate(() => location.hash = 'next');
-    await clean();
+    await checkIdle();
     await activate();
     await page.evaluate(() => document.querySelector('html > [popover]').remove());
-    await clean();
+    await checkIdle();
     await page.close();
     console.log('PASS idle, closed, navigated and removed:',url);
   }
-  assert.deepEqual(manifest.content_scripts ?? [],[]);
-  assert.deepEqual(manifest.host_permissions ?? [],[]);
+  const matches = ['https://mail.google.com/*','https://www.youtube.com/*'];
+  assert.deepEqual(manifest.content_scripts,[{matches,js:['embed.js']}]);
+  assert.deepEqual(manifest.host_permissions,matches);
   assert.deepEqual(await worker.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);
 } finally {
   await ctx.close();
