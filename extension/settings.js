@@ -57,6 +57,14 @@ export function validateParameters(p = {}) {
   if (p.maxTokens !== undefined && (!Number.isSafeInteger(p.maxTokens) || p.maxTokens < 1)) throw new Error('Use a positive whole number for max output tokens.');
   if (p.seed !== undefined && !Number.isSafeInteger(p.seed)) throw new Error('Use a safe integer for the seed.');
   if (p.effort !== undefined && !efforts.includes(p.effort)) throw new Error('Select a reasoning effort.');
+  if (p.providerSort !== undefined && !['latency','throughput','price'].includes(p.providerSort)) {
+    throw new Error('Select a valid OpenRouter sort order.');
+  }
+  for (const [name, value] of [['throughput', p.preferred_min_throughput], ['latency', p.preferred_max_latency]]) {
+    if (value !== undefined && (!Number.isFinite(value) || value <= 0)) {
+      throw new Error(`Enter a positive number for OpenRouter ${name} or leave it blank.`);
+    }
+  }
   if (p.legacy !== undefined && typeof p.legacy !== 'boolean') throw new Error('Invalid token limit format.');
   if (p.stop !== undefined && (!Array.isArray(p.stop) || !p.stop.length || p.stop.length > 4 || p.stop.some(s => typeof s !== 'string' || !s))) {
     throw new Error('Use up to four stop sequences, one per line.');

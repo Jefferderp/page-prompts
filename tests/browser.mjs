@@ -88,6 +88,16 @@ try {
   await options.fill('#top_p','0.85');
   await options.fill('#maxTokens','720');
   await options.selectOption('#effort','medium');
+  const provider = {sort:'latency', preferred_min_throughput:60, preferred_max_latency:0.5};
+  assert.equal(await options.locator('#providerSort').count(),1);
+  assert.deepEqual(await options.locator('#providerSort option').evaluateAll(items=>items.map(o=>o.value)),
+    ['', 'latency', 'throughput', 'price']);
+  await options.selectOption('#providerSort','latency');
+  await options.fill('#preferred_min_throughput','60');
+  await options.fill('#preferred_max_latency','-1');
+  await options.click('#save');
+  assert.equal(await options.evaluate(()=>document.activeElement.id),'preferred_max_latency');
+  await options.fill('#preferred_max_latency','0.5');
   await options.fill('#seed','0');
   await options.fill('#stop',' END\n###');
   assert.equal(await options.locator('#stop').evaluate(el => getComputedStyle(el).position),'static','stop sequences stays in the settings form');
@@ -102,6 +112,15 @@ try {
   await options.locator('.name').nth(1).waitFor();
   assert.equal(await options.locator('.name').last().inputValue(),'Outline');
   assert.equal(await options.inputValue('#temperature'),'0');
+  assert.equal(await options.inputValue('#providerSort'),'latency');
+  assert.equal(await options.inputValue('#preferred_min_throughput'),'60');
+  assert.equal(await options.inputValue('#preferred_max_latency'),'0.5');
+  await options.fill('#base','https://api.openai.com/v1');
+  for (const id of ['providerSort','preferred_min_throughput','preferred_max_latency']) {
+    assert.equal(await options.inputValue('#'+id),'','routing should not follow a change of origin');
+  }
+  await options.fill('#base',base);
+  assert.equal(await options.inputValue('#providerSort'),'latency');
   assert.equal(await options.inputValue('#stop'),' END\n###');
   console.log('PASS options + host permission + parameter validation and persistence');
   const page = await ctx.newPage();
@@ -290,6 +309,7 @@ try {
   assert.ok(requests[0].body.messages[0].content.startsWith(summary));
   assert.equal(requests[0].body.max_completion_tokens,720);
   assert.equal(requests[0].body.reasoning_effort,'medium');
+  assert.deepEqual(requests[0].body.provider,provider);
   assert.deepEqual(requests[0].body.stop,[' END','###']);
   assert.equal(requests[0].body.temperature,0);
   assert.equal(requests[0].body.seed,0);
@@ -300,6 +320,7 @@ try {
   await waitPanel(d => d.querySelectorAll('.output').length === 2 && !d.querySelector('#follow').hidden);
   assert.deepEqual(requests[1].body.messages.slice(-2),[{role:'assistant',content:'First answer **complete**'},{role:'user',content:'What else?'}]);
   assert.equal(requests[1].body.top_p,0.85);
+  assert.deepEqual(requests[1].body.provider,provider);
   stream = {};
   assert.ok(!await popup.isVisible('#run') && !await popup.isVisible('#preset'));
   await popup.click('#refresh');
@@ -448,6 +469,7 @@ try {
   assert.equal(last.body.max_output_tokens,720);
   assert.equal(last.body.temperature,0);
   assert.deepEqual(last.body.reasoning,{effort:'medium'});
+  assert.deepEqual(last.body.provider,provider);
   assert.equal(last.body.seed,undefined);
   assert.equal(last.body.stop,undefined);
   assert.match(last.body.input[0].content,/Make an outline/);
@@ -549,6 +571,7 @@ try {
   await waitPanel(d=>!d.querySelector('#follow').hidden);
   assert.notEqual(requests.at(-1),previous,'Regenerate must submit a new request');
   assert.deepEqual(requests.at(-1),previous,'Responses must replay exactly the same context');
+  assert.deepEqual(requests.at(-1).body.provider,provider);
   assert.equal(await panel(d=>d.querySelectorAll('article').length),2);
   console.log('PASS side panel follow-up regeneration with Responses');
   keys('alt+shift+m');

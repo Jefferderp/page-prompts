@@ -105,6 +105,10 @@ function httpError(status) {
 
 function requestParameters(chat, params = {}) {
   const fields = {temperature:params.temperature, top_p:params.top_p};
+  const {providerSort, preferred_min_throughput, preferred_max_latency} = params;
+  if (providerSort || preferred_min_throughput !== undefined || preferred_max_latency !== undefined) {
+    fields.provider = {sort:providerSort, preferred_min_throughput, preferred_max_latency};
+  }
   if (params.maxTokens !== undefined) {
     const limit = chat ? (params.legacy ? 'max_tokens' : 'max_completion_tokens') : 'max_output_tokens';
     fields[limit] = params.maxTokens;

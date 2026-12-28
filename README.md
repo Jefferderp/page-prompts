@@ -44,6 +44,14 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 
 **Reasoning effort** accepts `none`, `minimal`, `low`, `medium`, `high` or `xhigh`. Provider default omits the field; `none` explicitly asks the model not to reason. Support varies by model and server. If a request is rejected, clear optional values and try again. The output budget may include reasoning tokens and does not change the source size limit.
 
+### OpenRouter routing
+
+Under **Settings → Request parameters → OpenRouter routing**, choose **Lowest latency** for the shortest time to first token, **Highest throughput** for fastest generation, or **Lowest price** for cost. Use the plain model ID: Page Prompts sends `provider.sort` (`latency`, `throughput`, or `price`) in the request body without modifying the model. Remove any `:nitro` or `:floor` suffix before choosing a sort order.
+
+For example, select **Lowest latency**, enter **60** tokens/sec and **0.5** seconds (500 ms), then save. This sends `"provider":{"sort":"latency","preferred_min_throughput":60,"preferred_max_latency":0.5}`. The positive numeric targets are independent and optional. [OpenRouter](https://openrouter.ai/docs/guides/routing/provider-selection) treats them as preferences, not guarantees; slower providers remain eligible as fallbacks.
+
+Both API formats use these settings for prompts, follow-ups and regeneration. Leave all three controls at their defaults to omit `provider` entirely. Only set them for OpenRouter or a compatible proxy. Changing the endpoint origin starts with blank routing controls.
+
 ## Use
 
 - **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.

@@ -76,6 +76,20 @@
 </div>
 <label>Stop sequences<textarea id="stop" rows="2" spellcheck="false" placeholder="One per line, up to four"></textarea></label>
 </fieldset>
+<fieldset id="routing"><legend>OpenRouter routing</legend>
+<p class="hint">For OpenRouter or a compatible proxy. Use the plain model ID without :nitro or :floor.</p>
+<label>Sort providers by<select id="providerSort">
+<option value="">Provider default</option>
+<option value="latency">Lowest latency (time to first token)</option>
+<option value="throughput">Highest throughput (tokens/sec)</option>
+<option value="price">Lowest price</option>
+</select></label>
+<div class="pair">
+<label>Min throughput (tokens/sec)<input id="preferred_min_throughput" type="number" min="0" step="any" placeholder="e.g. 60"></label>
+<label>Max latency (seconds)<input id="preferred_max_latency" type="number" min="0" step="any" placeholder="e.g. 0.5"></label>
+</div>
+<p class="hint">Both targets are optional. Slower providers remain available as fallbacks.</p>
+</fieldset>
 <button id="clearParams" type="button">Reset parameters</button>
 </details></section>
 <section><div class="row"><h2>Prompt presets</h2><button id="add" type="button">+ Add preset</button></div>

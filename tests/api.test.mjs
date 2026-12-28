@@ -75,6 +75,35 @@ test('Responses maps reasoning and token limit but omits Chat-only controls', t 
   paced(t, {...responses, parameters:{...parameters, legacy:true}}, delta('Hi'), delta(' there') + completed,
     {input:messages, store:false, temperature:0, top_p:0.95, max_output_tokens:256, reasoning:{effort:'low'}}));
 
+test('OpenRouter latency sorting is a provider field, not a model suffix', t =>
+  paced(t, {...chat, url:'https://openrouter.ai/api/v1/chat/completions', parameters:{providerSort:'latency'}},
+    chunk('Hi'), chunk(' there') + done, {messages, provider:{sort:'latency'}}));
+
+test('OpenRouter Responses combines numeric speed preferences with sorting and reasoning', t =>
+  paced(t, {...responses, parameters:{effort:'low', providerSort:'latency', preferred_min_throughput:60,
+    preferred_max_latency:0.5, provider:{allow_fallbacks:false}}}, delta('Hi'), delta(' there') + completed,
+    {input:messages, store:false, reasoning:{effort:'low'},
+      provider:{sort:'latency', preferred_min_throughput:60, preferred_max_latency:0.5}}));
+
+for (const [prefs, provider] of [
+  [{providerSort:'price'}, {sort:'price'}],
+  [{providerSort:'throughput'}, {sort:'throughput'}],
+  [{preferred_min_throughput:12.5}, {preferred_min_throughput:12.5}],
+  [{preferred_max_latency:0.25}, {preferred_max_latency:0.25}],
+]) {
+  test(`OpenRouter accepts independent preferences: ${JSON.stringify(provider)}`, t =>
+    paced(t, {...chat, parameters:prefs}, chunk('Hi'), chunk(' there') + done, {messages, provider}));
+}
+
+test('OpenRouter rejects invalid routing before fetch', async t => {
+  const fetch = t.mock.method(globalThis,'fetch',async () => sse(chunk('Hello')+done));
+  for (const parameters of [{providerSort:'nitro'}, {providerSort:['price']}, {preferred_min_throughput:-1},
+    {preferred_max_latency:Infinity}, {preferred_min_throughput:'60'}, {preferred_max_latency:0}]) {
+    await assert.rejects(generate({...chat, parameters}, messages), /OpenRouter/);
+  }
+  assert.equal(fetch.mock.callCount(),0);
+});
+
 test('malformed stored tuning cannot reach the provider', async t => {
   const fetch = t.mock.method(globalThis,'fetch',async () => sse(chunk('Hello')+done));
   await assert.rejects(generate({...chat, parameters:{temperature:10}}, messages), /temperature/);

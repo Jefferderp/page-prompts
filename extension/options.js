@@ -47,6 +47,23 @@ function restoreControl(control) {
 }
 controls.forEach(restoreControl);
 
+// Keep routing opt-in for proxies, without carrying OpenRouter fields to a new server.
+const routing = [...$('#routing').elements];
+const drafts = new Map();
+function currentOrigin() {
+  try { return new URL($('#base').value).origin; } catch { return null; }
+}
+let routingOrigin = currentOrigin();
+function syncRouting() {
+  const origin = currentOrigin();
+  if (!origin || origin === routingOrigin) return;
+  const values = routing.map(control => control.value);
+  if (values.some(Boolean)) drafts.set(routingOrigin, values);
+  else drafts.delete(routingOrigin);
+  routingOrigin = origin;
+  routing.forEach((control, i) => { control.value = drafts.get(origin)?.[i] ?? ''; });
+}
+
 function readParameters() {
   const params = {};
   for (const control of controls) {
@@ -71,6 +88,7 @@ $('#clearParams').onclick = () => {
 $('#parameters').addEventListener('invalid', () => { $('#parameters').open = true; }, true);
 
 function refresh() {
+  syncRouting();
   $('#popupOptions').hidden = $('#mode').value !== 'popup';
   status.textContent = '';
   const name = list.querySelector('.name')?.value.trim() || 'First preset';
@@ -127,6 +145,7 @@ $('#remap').onclick = () => chrome.tabs.create({url:'chrome://extensions/shortcu
 
 $('form').onsubmit = async event => {
   event.preventDefault();
+  syncRouting();
   const next = Object.fromEntries(fields.map(f => [f, $('#'+f).value.trim()]));
   next.parameters = readParameters();
   next.autoClose = $('#autoClose').checked;
@@ -142,6 +161,7 @@ $('form').onsubmit = async event => {
     if (!await chrome.permissions.request(access(next.base))) throw new Error('Allow access to this host to save the endpoint.');
     await chrome.storage.local.set({settings: next});
     Object.assign(settings, next);
+    drafts.clear();
     for (const control of controls) if (control.matches(':disabled')) restoreControl(control);
     status.className = '';
     status.textContent = 'Saved';
