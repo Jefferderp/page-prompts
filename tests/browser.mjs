@@ -606,16 +606,16 @@ try {
     <article data-testid="tweet" style="padding:20px">
       <a href="/user${i}/status/${i+1}"><time>1h</time></a>
       <div data-testid="tweetText">${text}</div>
-      <div role="link"><div data-testid="tweetText">Not the quote</div></div>
+      ${i ? '<div role="link"><div data-testid="User-Name">Ada @ada</div><div data-testid="tweetText">Original claim</div></div>' : ''}
       <div role="group" style="display:flex"><button data-testid="reply">Reply</button></div>
     </article>`).join('');
   await page.route('https://x.com/**',route=>route.fulfill({contentType:'text/html',body:timeline}));
   const idle = requests.length;
   await page.goto('https://x.com/user0/status/1');
   await icon.last().click();
-  await waitPanel(d=>d.querySelector('#kind').textContent==='Post' && d.querySelector('#text').textContent==='Second post');
+  await waitPanel(d=>d.querySelector('#kind').textContent==='Post' && d.querySelector('#text').textContent==='Second post\n\nQuoted post by @ada:\nOriginal claim');
   assert.equal(requests.length,idle,'X respects preview mode');
-  console.log('PASS X side panel previews only the clicked reply');
+  console.log('PASS X side panel previews the clicked reply with its quote');
   const before = requests.length;
   await options.bringToFront();
   await options.selectOption('#activation','run');
@@ -858,7 +858,7 @@ try {
   await icon.last().click();
   const postPanel = await frameIn(page);
   await postPanel.waitForSelector('.output h2');
-  assert.equal(requests.at(-1).body.messages[1].content,'Post: @user1\n\nSecond post');
+  assert.equal(requests.at(-1).body.messages[1].content,'Post: @user1\n\nSecond post\n\nQuoted post by @ada:\nOriginal claim');
   await icon.last().click();
   await delay(250);
   stream.end();
@@ -896,14 +896,22 @@ try {
     },api);
     await page.goto('https://x.com/home');
     await page.locator('article').first().evaluate((el,urls)=>{
-      for (const src of urls) el.insertAdjacentHTML('beforeend',`<img src="${src}">`);
+      const card = document.createElement('div');
+      card.dataset.testid = 'quoteTweet';
+      card.innerHTML = '<a href="/ada/status/3">1h</a><div data-testid="tweetText">Evidence</div>';
+      for (const [i,src] of urls.entries()) {
+        const img = new Image();
+        img.src = src;
+        (i < 7 ? el : card).append(img);
+      }
+      el.append(card);
     }, Array.from({length:10},(_,i)=>photo(i+1)));
     fetched.length=0;
     await icon.first().click();
     const panel = await frameIn(page);
     await panel.waitForSelector('#send:visible');
     const ids = [1,2,3,4,7,8,9,10];
-    const expected = [{type:api==='chat'?'text':'input_text',text:'Post: @user0\n\nFirst post'},...ids.map(n=>{
+    const expected = [{type:api==='chat'?'text':'input_text',text:'Post: @user0\n\nFirst post\n\nQuoted post by @ada (images 6, 7, 8):\nEvidence'},...ids.map(n=>{
       const url=`data:image/jpeg;base64,${bytes(n).toString('base64')}`;
       return api==='chat'?{type:'image_url',image_url:{url}}:{type:'input_image',image_url:url};
     })];

@@ -44,13 +44,40 @@
 
   function watchPosts() {
     const post = 'article, [role="article"]';
-    const quote = '[role="link"]:not(a[href*="/photo/"]), [data-testid="quoteTweet"], [data-slot="embedded-tweet-frame"]';
+    const frame = '[data-testid="quoteTweet"], [data-slot="embedded-tweet-frame"]';
+    const quote = `[role="link"]:not(a[href*="/photo/"]), ${frame}`;
     const buttons = new WeakMap();
     // The newer layout nests an article in a clickable wrapper. Never cross
     // into another post or a quote, even when both have action buttons.
     const owned = (article, selector) => [...article.querySelectorAll(selector)].filter(el =>
       el.parentElement.closest(`${post}, ${quote}`) === article);
-    const body = article => owned(article,'[data-testid="tweetText"], div[lang][dir="auto"].whitespace-pre-wrap')[0];
+    const textSelector = '[data-testid="tweetText"], div[lang][dir="auto"].whitespace-pre-wrap';
+    const body = article => owned(article,textSelector)[0];
+    const excluded = 'form, [data-testid="card.wrapper"], [aria-hidden="true"]';
+    const ignored = `${excluded}, [data-testid="User-Name"]`;
+
+    // A quote can be a clickable card, or a whole article inside that card.
+    // Keep the action row and identity tied to the outer post in both layouts.
+    function* quotes(article, content) {
+      for (const card of owned(article,quote)) {
+        if (content?.contains(card) || card.closest(ignored) || card.matches('a:not([href*="/status/"])')) continue;
+        const nested = card.querySelector(post);
+        const root = nested || card;
+        // A plain role=link may instead be a profile, preview or action.
+        const shown = el => !el.closest(ignored) && visible(el);
+        const handle = [...card.querySelectorAll('span')].find(el =>
+          /^@\w{1,15}$/.test(el.textContent.trim()) && !el.closest('div[lang], [data-testid="tweetText"]') && shown(el));
+        const isPost = nested || handle || card.matches(frame) || card.querySelector(`${frame}, [data-testid="User-Name"], [data-testid="tweetPhoto"]`);
+        const text = [...root.querySelectorAll(textSelector)].find(shown) ||
+          (isPost && [...root.querySelectorAll('div[lang][dir="auto"]')].find(shown));
+        if (!text && !isPost) continue;
+        const media = photos(root,true);
+        if (text || media.size) {
+          const author = identity(card,text,true).handle || handle?.textContent.trim();
+          yield {author,text,media};
+        }
+      }
+    }
     function actions(article) {
       const engagement = ':is([data-engagement-action="reply"], [data-engagement-action="like"], [data-engagement-action="share"])';
       const [native, next] = owned(article,`[data-testid="reply"], [data-testid="like"], [data-testid="unlike"],
@@ -65,10 +92,11 @@
       return {native,row};
     }
 
-    function photos(article) {
+    function photos(article, insideQuote = false) {
       const media = new Map();
-      for (const img of owned(article,'img[src], img[srcset]')) {
-        if (img.closest('form, [data-testid="card.wrapper"], [data-testid="User-Name"]') || !visible(img)) continue;
+      const selector = 'img[src], img[srcset]';
+      for (const img of insideQuote ? article.querySelectorAll(selector) : owned(article,selector)) {
+        if (img.closest(ignored) || !visible(img)) continue;
         const url = img.currentSrc || img.src;
         if (!url.startsWith('https://pbs.twimg.com/media/')) continue;
         const src = new URL(url);
@@ -80,13 +108,31 @@
           media.set(match[1],`https://pbs.twimg.com/media/${match[1]}?format=${format}&name=large`);
         }
       }
-      const urls = [...media.values()];
-      return urls.length <= 8 ? urls : [...urls.slice(0,4), ...urls.slice(-4)];
+      return media;
+    }
+
+    function identity(root,content,insideQuote = false) {
+      const fields = selector => (insideQuote ? [...root.querySelectorAll(selector)].filter(visible) : owned(root,selector))
+        .filter(el=>!content?.contains(el) && !el.closest(excluded));
+      const link = [root,...fields('a[href*="/status/"]')].find(a =>
+        a.origin === location.origin && /^\/\w+\/status\/\d+\/?$/.test(a.pathname));
+      const match = link?.pathname.match(/^\/(\w+)\/status\/(\d+)/);
+      const handle = fields('[data-testid="User-Name"]')[0]?.innerText.match(/@\w+/)?.[0];
+      // /i/status/123 identifies the post, not an author named @i.
+      return {id:match?.[2] || '',handle:match && match[1].toLowerCase() !== 'i' ? `@${match[1]}` : handle};
     }
 
     function snapshot(article) {
       const content = body(article);
-      const images = photos(article);
+      const cards = [...quotes(article,content)];
+      const media = photos(article);
+      for (const card of cards) {
+        for (const [id,url] of card.media) if (!media.has(id)) media.set(id,url);
+      }
+      // Apply the attachment budget once, then number the images actually sent.
+      const ids = [...media.keys()];
+      const selected = ids.length <= 8 ? ids : [...ids.slice(0,4), ...ids.slice(-4)];
+      const images = selected.map(id=>media.get(id));
       // X renders emoji as images. Read only the post's displayed text, not
       // the enclosing article (engagement totals, quotes and other controls).
       function read(node) {
@@ -97,13 +143,18 @@
         if (node.tagName === 'BR') return '\n';
         return Array.from(node.childNodes,read).join('');
       }
-      const text = content && visible(content) ? read(content).trim().slice(0,120001) : '';
+      const parts = [content && visible(content) ? read(content).trim() : ''];
+      for (const {author,text,media} of cards) {
+        const value = text ? read(text).trim() : '';
+        const numbers = selected.flatMap((id,i)=>media.has(id) ? [i+1] : []);
+        if (!value && !numbers.length) continue;
+        const label = numbers.length ? ` (image${numbers.length > 1 ? 's' : ''} ${numbers.join(', ')})` : '';
+        parts.push(`Quoted post${author ? ` by ${author}` : ''}${label}${value ? ':\n'+value : ''}`);
+      }
+      const text = parts.filter(Boolean).join('\n\n').slice(0,120001);
       if (!text && !images.length) return;
-      const link = owned(article,'a[href*="/status/"]').find(a =>
-        !content?.contains(a) && a.origin === location.origin && /^\/\w+\/status\/\d+\/?$/.test(a.pathname));
-      const match = link?.pathname.match(/^\/(\w+)\/status\/(\d+)/);
-      const handle = owned(article,'[data-testid="User-Name"]')[0]?.innerText.match(/@[\w]+/)?.[0];
-      const tweet = {id:match?.[2] || '',title:match ? `@${match[1]}` : handle || 'X post',text};
+      const {id,handle} = identity(article,content);
+      const tweet = {id,title:handle || 'X post',text};
       if (images.length) tweet.images = images;
       return tweet;
     }
@@ -139,7 +190,7 @@
         const {native,row} = actions(article);
         let control = buttons.get(article);
         if (!row || row === article || !article.contains(row) || article.closest(quote) ||
-            (!body(article) && !photos(article).length)) {
+            (!body(article) && !photos(article).size && quotes(article).next().done)) {
           control?.remove();
           continue;
         }
@@ -160,7 +211,11 @@
     new MutationObserver(records => {
       for (const record of records) {
         const article = record.target.closest?.(post);
-        if (article) dirty.add(article);
+        if (article) {
+          dirty.add(article);
+          const outer = article.closest(quote)?.parentElement.closest(post);
+          if (outer) dirty.add(outer);
+        }
         record.addedNodes.forEach(added);
       }
       if (dirty.size) scheduled ??= requestAnimationFrame(update);

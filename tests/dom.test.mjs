@@ -32,11 +32,12 @@ test('X launches only the clicked post, even after the timeline recycles a row',
   await buttons.first().evaluate(el => el.click());
   assert.deepEqual(await page.evaluate(()=>sent),[]);
   await buttons.nth(1).click();
-  assert.deepEqual(await page.evaluate(()=>sent),[{tweet:{id:'2',title:'@Sam',text:'Second\nline 🚀'}}]);
+  assert.deepEqual(await page.evaluate(()=>sent),[{tweet:{id:'2',title:'@Sam',text:'Second\nline 🚀\n\nQuoted post:\nQuoted post'}}]);
   assert.ok(!await page.evaluate(()=>window.navigated));
   await page.locator('article').last().evaluate(el=>{
     el.querySelector('a').href='/Sam/status/3';
     el.querySelector('[data-testid=tweetText]').textContent='Recycled';
+    el.querySelector('div[role=link]').remove();
     el.querySelector('[role=group]').replaceChildren(el.querySelector('[data-testid=reply]'));
   });
   await buttons.nth(1).press('Enter');
@@ -48,7 +49,7 @@ test('X semantic posts and zero-count replies work without test IDs, time elemen
     <div><button class="x-engagement-button">Like</button></div></div>`;
   const page = await fixture('https://x.com/A/status/31', `
     <article><div dir="auto" lang="en" class="whitespace-pre-wrap">Main <a href="/B/status/42">link</a></div>
-      <div role="link"><article><div dir="auto" lang="fr">Quoted</div>${row}</article></div>
+      <div role="link"><article><a href="/C/status/44">Yesterday</a><div dir="auto" lang="fr">Quoted</div>${row}</article></div>
       <a href="/A/status/31">Today</a><div role="group">${row}</div></article>
     <div role="article"><a href="/B/status/42"></a><article role="none">
       <div dir="auto" lang="es" class="whitespace-pre-wrap">Respuesta</div><a href="/B/status/42">1h</a>${row}
@@ -60,11 +61,62 @@ test('X semantic posts and zero-count replies work without test IDs, time elemen
   await buttons.first().click();
   await buttons.last().click();
   assert.deepEqual(await page.evaluate(()=>sent),[
-    {tweet:{id:'31',title:'@A',text:'Main link'}},
+    {tweet:{id:'31',title:'@A',text:'Main link\n\nQuoted post by @C:\nQuoted'}},
     {tweet:{id:'42',title:'@B',text:'Respuesta'}}
   ]);
 });
-test('X photos belong to the clicked post, including image-only posts; overlap is sent once', async () => {
+test('X semantic quote handles are not taken from the text, private forms or neighboring link previews', async () => {
+  const page = await fixture('https://x.com/home', `<html lang="en"><body><article><div data-testid="tweetText">Main</div>
+    <div role="link"><span>@origin</span><div dir="auto" lang="en">Hello <span>@reader</span></div></div>
+    <div role="link"><div data-testid="card.wrapper"><div class="whitespace-pre-wrap" dir="auto" lang="en">URL preview</div></div></div>
+    <form><div data-testid="quoteTweet"><div data-testid="tweetText">Draft</div></div></form>
+    <div role="group"><button data-testid="reply">Reply</button></div></article>`);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  await page.locator('button[title="Page Prompts"]').click();
+  assert.equal(await page.evaluate(()=>sent[0].tweet.text),'Main\n\nQuoted post by @origin:\nHello @reader');
+});
+test('X quote authors ignore generic permalinks, inline status links, form and preview links', async () => {
+  const cards = ['<a href="/i/status/23">Now</a>', '<div data-testid="card.wrapper"><a href="/Bob/status/2">Link</a></div>',
+    '<form><a href="/Carol/status/42">Link</a></form>'];
+  const page = await fixture('https://x.com/home', cards.map(extra=>`<article><div data-testid="tweetText">Main</div>
+    <div role="link"><div data-testid="User-Name">Ada @Ada</div>${extra}
+      <div data-testid="tweetText">Read <a href="/Ed/status/77">this</a></div></div>
+    <div role="group"><button data-testid="reply">Reply</button></div></article>`).join(''));
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  for (const btn of await page.locator('button[title="Page Prompts"]').all()) await btn.click();
+  assert.deepEqual(await page.evaluate(()=>sent.map(m=>m.tweet.text)),cards.map(()=>'Main\n\nQuoted post by @Ada:\nRead this'));
+});
+test('X quotes include visible photos and text once, excluding link cards, controls and hidden content', async () => {
+  const url = n => `https://pbs.twimg.com/media/p${n}?format=jpg&name=large`;
+  const page = await fixture('https://x.com/home', `<article><div data-testid="tweetText">Context</div>
+    <img src="${url(1)}"><div role="link" data-testid="card.wrapper"><div lang="en" dir="auto">Preview</div><img src="${url(3)}"></div>
+    <div data-testid="quoteTweet"><div role="link"><div data-testid="User-Name">A @Ada</div>
+      <div data-testid="tweetText">Proof<br>here <img alt="🔎"><button>Share</button></div>
+      <img src="${url(1)}"><img src="${url(2)}"></div></div>
+    <div hidden data-testid="quoteTweet"><div data-testid="tweetText">Hidden</div><img src="${url(4)}"></div>
+    <div role="group"><button data-testid="reply">Reply</button></div></article>`);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  await page.locator('button[title="Page Prompts"]').click();
+  assert.deepEqual(await page.evaluate(()=>sent),[{tweet:{id:'',title:'X post',
+    text:'Context\n\nQuoted post by @Ada (images 1, 2):\nProof\nhere 🔎',images:[url(1),url(2)]}}]);
+});
+test('X photo-only quote works even without outer text, with no second launcher', async () => {
+  const url = 'https://pbs.twimg.com/media/example?format=jpg&name=large';
+  const page = await fixture('https://x.com/home', `<article><a href="/author/status/1">Now</a>
+    <div data-slot="embedded-tweet-frame"><article><a href="/source/status/2">1h</a><img src="${url}">
+      <div role="group"><button data-testid="reply">Reply</button></div></article></div>
+    <div role="group"><button data-testid="reply">Reply</button></div></article>`);
+  await page.evaluate(()=>{window.sent=[]; chrome.runtime={sendMessage:m=>{sent.push(m);return true;}}});
+  await embed(page);
+  const button = page.locator('button[title="Page Prompts"]');
+  assert.equal(await button.count(),1);
+  await button.click();
+  assert.deepEqual(await page.evaluate(()=>sent),[{tweet:{id:'1',title:'@author',text:'Quoted post by @source (image 1)',images:[url]}}]);
+});
+test('X photos belong to the clicked post and its quotes, including image-only posts; overlap is sent once', async () => {
   const url = n => `https://pbs.twimg.com/media/photo${n}?format=jpg&name=large`;
   const html = [1,2,5,8,11].map(n=>`<article data-testid="tweet">
     <img src="https://pbs.twimg.com/profile_images/avatar.jpg">
@@ -84,7 +136,7 @@ test('X photos belong to the clicked post, including image-only posts; overlap i
   assert.equal(await buttons.count(),5);
   for (const button of await buttons.all()) await button.click();
   assert.deepEqual(await page.evaluate(()=>sent.map(m=>m.tweet.images)),[
-    [1],[1,2],[1,2,3,4,5],[1,2,3,4,5,6,7,8],[1,2,3,4,8,9,10,11]
+    [1,20,21],[1,2,20,21],[1,2,3,4,5,20,21],[1,2,3,4,7,8,20,21],[1,2,3,4,10,11,20,21]
   ].map(ids=>ids.map(url)));
 });
 test('X icon follows late-loading theme colors without a timeline mutation', async () => {
