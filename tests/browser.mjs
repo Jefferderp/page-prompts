@@ -602,6 +602,20 @@ try {
   await waitPanel(d=>!d.querySelector('#follow').hidden && d.querySelector('.output strong')?.textContent==='complete');
   assert.deepEqual(Object.keys(requests.at(-1).body).sort(),['messages','model','stream']);
   console.log('PASS settings, reset, save, selection and Escape leaves generation alone');
+  const timeline = ['First post','Second post'].map((text,i)=>`
+    <article data-testid="tweet" style="padding:20px">
+      <a href="/user${i}/status/${i+1}"><time>1h</time></a>
+      <div data-testid="tweetText">${text}</div>
+      <div role="link"><div data-testid="tweetText">Not the quote</div></div>
+      <div role="group" style="display:flex"><button data-testid="reply">Reply</button></div>
+    </article>`).join('');
+  await page.route('https://x.com/**',route=>route.fulfill({contentType:'text/html',body:timeline}));
+  const idle = requests.length;
+  await page.goto('https://x.com/user0/status/1');
+  await icon.last().click();
+  await waitPanel(d=>d.querySelector('#kind').textContent==='Post' && d.querySelector('#text').textContent==='Second post');
+  assert.equal(requests.length,idle,'X respects preview mode');
+  console.log('PASS X side panel previews only the clicked reply');
   const before = requests.length;
   await options.bringToFront();
   await options.selectOption('#activation','run');
@@ -829,6 +843,39 @@ try {
   assert.equal(await chat.locator('article').count(),1);
   assert.equal(requests.length,start+5);
   console.log('PASS popup regeneration, draft, updated context, cancellation and earlier turns');
+  await options.bringToFront();
+  await options.selectOption('#activation','run');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await page.bringToFront();
+  await page.goto('https://x.com/home');
+  const initialPosts = requests.length;
+  await icon.nth(1).waitFor();
+  await icon.first().evaluate(b=>b.click());
+  await delay(250);
+  assert.equal(page.frames().length,1);
+  stream = {};
+  await icon.last().click();
+  const postPanel = await frameIn(page);
+  await postPanel.waitForSelector('.output h2');
+  assert.equal(requests.at(-1).body.messages[1].content,'Post: @user1\n\nSecond post');
+  await icon.last().click();
+  await delay(250);
+  stream.end();
+  stream = null;
+  await postPanel.waitForSelector('#send:visible');
+  await postPanel.fill('#question','draft');
+  await icon.last().click();
+  await delay(250);
+  assert.equal(await postPanel.inputValue('#question'),'draft');
+  assert.equal(requests.length,initialPosts+1);
+  await icon.first().click();
+  await postPanel.waitForFunction(()=>document.querySelector('#text').textContent==='First post');
+  await postPanel.waitForSelector('#send:visible');
+  assert.equal(requests.at(-1).body.messages[1].content,'Post: @user0\n\nFirst post');
+  assert.equal(requests.length,initialPosts+2);
+  assert.equal(await postPanel.locator('article').count(),1);
+  console.log('PASS X popup, exact post requests, repeat suppression and switching posts');
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();

@@ -10,35 +10,35 @@ chrome.runtime.onInstalled.addListener(() => {
 const panelURL = chrome.runtime.getURL('panel.html');
 
 const launches = new Map();
-function open(tab, selection = '', respond = () => {}) {
+function open(tab, selection = '', respond = () => {}, tweet, documentId) {
   // The callback preserves Chrome's user gesture for sidePanel.open();
   // awaiting the storage promise first loses it on Chromium 151.
   chrome.storage.local.get('settings', data => {
     if (chrome.runtime.lastError) return respond(false);
-    show(tab,selection,data.settings).then(() => respond(true), () => {
+    show(tab,selection,data.settings,tweet,documentId).then(() => respond(true), () => {
       console.warn('Page Prompts could not open. Try activating again from the source tab.');
       respond(false);
     });
   });
 }
-async function show(tab, selection, settings) {
+async function show(tab, selection, settings, tweet, documentId) {
   if (!tab || tab.url?.startsWith(panelURL)) return;
   const sidebar = settings?.mode === 'sidebar';
   const target = sidebar ? tab.windowId : `tab:${tab.id}`;
-  let token, documentId;
+  let token;
   if (sidebar) {
     await chrome.sidePanel.open({windowId:tab.windowId});
   } else {
-    const [frame] = await chrome.scripting.executeScript({target:{tabId:tab.id},files:['overlay.js']});
-    // Only the activation that mounted the popup can queue a capture. A
-    // second click during startup must also leave the pending launch alone.
-    if (frame.result?.reused) return;
+    const page = documentId ? {tabId:tab.id,documentIds:[documentId]} : {tabId:tab.id};
+    const [frame] = await chrome.scripting.executeScript({target:page,files:['overlay.js']});
+    // Multiple posts share a URL. Let the panel check post identity on reuse.
+    if (frame.result?.reused && !tweet) return;
     if (!frame.result?.token) throw new Error('Cannot mount overlay');
     token = frame.result.token;
     documentId = frame.documentId;
   }
   // An initial check and a notification can race. Only one can claim the launch.
-  const command = {tabId:tab.id, url:tab.url, selection:selection.slice(0,120001), token, documentId,
+  const command = {tabId:tab.id, url:tab.url, selection:selection.slice(0,120001), tweet, token, documentId,
     run:!!settings?.model && (settings.activation ?? 'run') === 'run', sidebar};
   launches.set(target,command);
   setTimeout(() => { if (launches.get(target) === command) launches.delete(target); }, 15000);
@@ -62,8 +62,16 @@ chrome.runtime.onMessage.addListener((message,sender,respond) => {
     respond(command);
     return;
   }
-  if (message !== 'open' || !sender.tab || sender.frameId !== 0) return;
-  open(sender.tab,'',respond);
+  if (!sender.tab || sender.frameId !== 0) return;
+  if (message === 'open') open(sender.tab,'',respond);
+  else {
+    const tweet = message?.tweet;
+    if (sender.origin !== 'https://x.com' || !sender.documentId ||
+        typeof tweet?.text !== 'string' || !tweet.text.trim() || tweet.text.length > 120001 ||
+        typeof tweet.title !== 'string' || tweet.title.length > 500 ||
+        typeof tweet.id !== 'string' || !/^\d{0,24}$/.test(tweet.id)) return;
+    open(sender.tab,'',respond,tweet,sender.documentId);
+  }
   return true;
 });
 chrome.windows.onRemoved.addListener(id => launches.delete(id));

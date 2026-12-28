@@ -1,7 +1,8 @@
-// One launcher per supported top-level document, independent of the popup.
+// Site launchers live independently of the popup.
 (() => {
   const mail = location.origin === 'https://mail.google.com';
-  if (!mail && location.origin !== 'https://www.youtube.com') return;
+  const x = location.origin === 'https://x.com';
+  if (!mail && !x && location.origin !== 'https://www.youtube.com') return;
   const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
   const first = selector => [...document.querySelectorAll(selector)].find(visible);
   const button = document.createElement('button');
@@ -18,6 +19,13 @@
   path.setAttribute('d','M4 2h12a3 3 0 0 1 3 3v3h-2V5a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v12h8v2H7l-5 3V19a2 2 0 0 1-1-2V5a3 3 0 0 1 3-3Zm2 5h8v2H6zm0 4h5v2H6zm12-2 1.7 5.3L24 16l-4.3 1.7L18 23l-1.7-5.3L12 16l4.3-1.7Z');
   icon.append(path);
   button.append(icon);
+  async function launch(control, message) {
+    try {
+      if (await chrome.runtime.sendMessage(message)) return;
+    } catch { /* the extension may have been reloaded */ }
+    control.title = 'Reload this tab or use the Page Prompts toolbar icon.';
+  }
+  if (x) return watchPosts();
   const bg = mail ? 'transparent' : 'var(--yt-spec-badge-chip-background, #8882)';
   const fg = mail ? 'inherit' : 'var(--yt-spec-text-primary, inherit)';
   button.style.cssText = `all:unset;display:inline-flex;box-sizing:border-box;width:36px;height:36px;flex:none;align-items:center;justify-content:center;border-radius:50%;vertical-align:middle;cursor:pointer;background:${bg};color:${fg}`;
@@ -29,14 +37,98 @@
     if (!mail || button.matches(':focus-visible')) button.style.outline = '2px solid currentColor';
   };
   button.onblur = () => button.style.outline = '';
-  button.onclick = async event => {
+  button.onclick = event => {
     event.stopPropagation();
-    if (!event.isTrusted) return;
-    try {
-      if (await chrome.runtime.sendMessage('open')) return;
-    } catch { /* the extension may have been reloaded */ }
-    button.title = 'Reload this tab or use the Page Prompts toolbar icon.';
+    if (event.isTrusted) launch(button,'open');
   };
+
+  function watchPosts() {
+    const post = 'article[data-testid="tweet"]';
+    const buttons = new WeakMap();
+    // Quote cards can contain a second author, permalink and tweetText.
+    const own = (article, selector) => [...article.querySelectorAll(selector)].find(el =>
+      el.parentElement.closest(`${post}, [role="link"], [data-testid="quoteTweet"]`) === article);
+    const body = article => own(article,'[data-testid="tweetText"]');
+    const action = article => own(article,'[data-testid="reply"], [data-testid="like"], [data-testid="unlike"]');
+
+    function snapshot(article) {
+      const content = body(article);
+      if (!content || !visible(content)) return;
+      // X renders emoji as images. Read only the post's displayed text, not
+      // the enclosing article (engagement totals, quotes and other controls).
+      function read(node) {
+        if (node.nodeType === Node.TEXT_NODE) return node.data;
+        if (node.nodeType !== Node.ELEMENT_NODE || node.matches('button,[role=button],[aria-hidden=true],script,style') ||
+            getComputedStyle(node).display === 'none' || getComputedStyle(node).visibility !== 'visible') return '';
+        if (node.tagName === 'IMG') return node.alt;
+        if (node.tagName === 'BR') return '\n';
+        return Array.from(node.childNodes,read).join('');
+      }
+      const text = read(content).trim().slice(0,120001);
+      if (!text) return;
+      const link = own(article,'a[href*="/status/"]:has(time)');
+      const match = link?.pathname.match(/^\/([\w]+)\/status\/(\d+)/);
+      const handle = own(article,'[data-testid="User-Name"]')?.innerText.match(/@[\w]+/)?.[0];
+      return {id:match?.[2] || '',title:match ? `@${match[1]}` : handle || 'X post',text};
+    }
+
+    function create() {
+      const control = button.cloneNode(true);
+      control.style.cssText = 'all:unset;display:inline-flex;align-items:center;justify-content:center;align-self:center;flex:none;width:32px;height:32px;margin-block:-6px;border-radius:50%;cursor:pointer;outline-offset:-2px';
+      control.firstChild.setAttribute('width','19');
+      control.firstChild.setAttribute('height','19');
+      control.onmouseenter = () => control.style.background = 'color-mix(in srgb,currentColor 12%,transparent)';
+      control.onmouseleave = () => control.style.background = '';
+      control.onfocus = () => { if (control.matches(':focus-visible')) control.style.outline = '2px solid currentColor'; };
+      control.onblur = () => control.style.outline = '';
+      control.onkeydown = event => { if (['Enter',' '].includes(event.key)) event.stopPropagation(); };
+      control.onclick = event => {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.isTrusted) return;
+        const article = control.closest(post);
+        const tweet = article && snapshot(article);
+        if (tweet) launch(control,{tweet});
+      };
+      return control;
+    }
+
+    // Reconcile only affected posts as X inserts or recycles timeline cells.
+    const dirty = new Set();
+    let scheduled;
+    function update() {
+      scheduled = null;
+      for (const article of dirty) {
+        if (!article.isConnected) continue;
+        const native = action(article);
+        const row = native?.closest('[role=group]');
+        let control = buttons.get(article);
+        if (!row || !article.contains(row) || !body(article)) {
+          control?.remove();
+          continue;
+        }
+        if (!control) buttons.set(article, control = create());
+        control.style.color = getComputedStyle(native.querySelector('svg') || native).color;
+        if (control.parentNode !== row) row.append(control);
+      }
+      dirty.clear();
+    }
+    function added(node) {
+      if (node.nodeType !== Node.ELEMENT_NODE) return;
+      if (node.matches(post)) dirty.add(node);
+      node.querySelectorAll(post).forEach(el=>dirty.add(el));
+    }
+    new MutationObserver(records => {
+      for (const record of records) {
+        const article = record.target.closest?.(post);
+        if (article) dirty.add(article);
+        record.addedNodes.forEach(added);
+      }
+      if (dirty.size) scheduled ??= requestAnimationFrame(update);
+    }).observe(document,{childList:true,subtree:true,attributes:true,attributeFilter:['data-testid','role']});
+    added(document.documentElement);
+    update();
+  }
 
   const group = document.createElement('span');
   const theme = new MutationObserver(schedule);

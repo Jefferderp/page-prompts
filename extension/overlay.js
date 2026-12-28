@@ -5,7 +5,7 @@
   if (existing?.host.isConnected) {
     if (!existing.host.matches(':popover-open')) existing.host.showPopover();
     existing.resetOpacity();
-    return {reused:true};
+    return {reused:true,token:existing.token};
   }
   existing?.destroy();
   // getRandomValues also works on HTTP pages.
@@ -162,7 +162,7 @@
     if (!host.matches(':popover-open')) destroy();
   },{signal:lifetime.signal});
   addEventListener('pagehide',destroy,{signal:lifetime.signal});
-  globalThis.pagePromptsOverlay = {host,destroy,resetOpacity};
+  globalThis.pagePromptsOverlay = {host,destroy,resetOpacity,token};
   chrome.runtime.onMessage.addListener(onMessage);
   addEventListener('resize',layout);
   // Includes pushState and replaceState without patching the page's History API.

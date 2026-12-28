@@ -17,6 +17,8 @@ try {
   const id = new URL(worker.url()).hostname;
   console.log('Privacy checks',manifest.version);
   for (const [url,body] of [
+    ['https://x.com/home','<article data-testid="tweet"><div data-testid="tweetText">Post</div><div role="group"><button data-testid="reply">Reply</button></div></article>'],
+    ['https://x.com.example.test/home','<article data-testid="tweet"><div data-testid="tweetText">Post</div><div role="group"><button data-testid="reply">Reply</button></div></article>'],
     ['https://mail.google.com/mail/u/0/#inbox/test','<div role="main"><div role="toolbar"><button>Archive</button></div><h2 class="hP">Plan</h2><div class="a3s">Agenda</div></div>'],
     ['https://www.youtube.com/watch?v=q123','<ytd-watch-flexy video-id="q123"><ytd-watch-metadata><h1>Trip</h1><div id="actions"><button>Share</button></div></ytd-watch-metadata><ytd-transcript-segment-renderer><span class="segment-text">Captions</span></ytd-transcript-segment-renderer></ytd-watch-flexy>'],
     ['https://article.test/story','<article>Morning news</article>'],
@@ -27,7 +29,7 @@ try {
     await page.route(new URL(url).origin+'/**',route => route.fulfill({contentType:'text/html',body:html}));
     await page.goto(url);
     const cdp = await ctx.newCDPSession(page);
-    const supported = ['mail.google.com','www.youtube.com'].includes(new URL(url).hostname);
+    const supported = ['mail.google.com','www.youtube.com','x.com'].includes(new URL(url).hostname);
     const button = page.locator('button[title="Page Prompts"]');
     const checkIdle = async () => {
       // Allow deferred toolbar mounts, then exercise SPA and resize observers.
@@ -73,7 +75,7 @@ try {
     await page.close();
     console.log('PASS idle, closed, navigated and removed:',url);
   }
-  const matches = ['https://mail.google.com/*','https://www.youtube.com/*'];
+  const matches = ['https://mail.google.com/*','https://www.youtube.com/*','https://x.com/*'];
   assert.deepEqual(manifest.content_scripts,[{matches,js:['embed.js']}]);
   assert.deepEqual(manifest.host_permissions,matches);
   assert.deepEqual(await worker.evaluate(()=>chrome.scripting.getRegisteredContentScripts()),[]);

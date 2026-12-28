@@ -68,7 +68,12 @@ async function readSource(tabId, selection, current, documentId) {
   return video.result;
 }
 
-async function capture({tabId, selection, url, run, documentId}) {
+let activePost;
+async function capture({tabId, selection, url, run, documentId, tweet}) {
+  // A second click on the same post must not interrupt a stream or clear a draft.
+  const post = tweet && JSON.stringify([tabId,documentId,tweet.id,tweet.title,tweet.text]);
+  if (post && post === activePost) return;
+  activePost = post;
   const current = ++revision;
   setSource(tabId,documentId);
   source = null;
@@ -84,8 +89,8 @@ async function capture({tabId, selection, url, run, documentId}) {
   else window.scrollTo(0,0);
   let result;
   try {
-    result = await readSource(tabId, selection, current, documentId);
-    if (url && !selection && (await chrome.tabs.get(tabId)).url !== url) {
+    result = tweet ? {kind:'Post',title:tweet.title,text:tweet.text} : await readSource(tabId, selection, current, documentId);
+    if (url && !selection && !tweet && (await chrome.tabs.get(tabId)).url !== url) {
       result = {error:'Page changed. Click “Use current tab” to refresh the source.'};
     }
   } catch {
@@ -269,6 +274,7 @@ chrome.runtime.onMessage.addListener(message => {
 chrome.storage.onChanged.addListener((changes, area) => {
   if (area === 'local' && changes.settings?.newValue) {
     ++revision;
+    activePost = undefined;
     if (!source) $('title').textContent = floating ? 'Click “Use current tab” to refresh the source.' : 'Activate Page Prompts on a page or selection to begin.';
     settings = changes.settings.newValue;
     reset();

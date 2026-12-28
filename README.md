@@ -1,6 +1,6 @@
 # Page Prompts
 
-Run reusable prompts on a page, selection, Gmail conversation, or YouTube transcript. One click runs the first preset and streams the answer in a movable, resizable popup or the Chrome side panel. Ask follow-up questions without leaving the tab.
+Run reusable prompts on a page, selection, Gmail conversation, X post, or YouTube transcript. One click runs the first preset and streams the answer in a movable, resizable popup or the Chrome side panel. Ask follow-up questions without leaving the tab.
 
 ## Load unpacked
 
@@ -8,7 +8,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host.
 
-For an update, replace the files in the same folder and click Reload on the extension card. Allow access to `mail.google.com` and `www.youtube.com` if Chrome asks. **Refresh existing Gmail and YouTube tabs** to load the buttons, and refresh any tab with an old popup.
+For an update, replace the files in the same folder and click Reload on the extension card. Allow access to `mail.google.com`, `www.youtube.com` and `x.com` if Chrome asks. **Refresh existing Gmail, YouTube and X tabs** to load the buttons, and refresh any tab with an old popup.
 
 ## Appearance
 
@@ -22,9 +22,9 @@ Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light
 
 ## On activation
 
-By default, opening a new popup or activating the side panel immediately sends the source to your configured endpoint. Simply visiting a page, switching tabs or opening Settings does not.
+By default, opening a new popup, choosing a different X post or activating the side panel immediately sends the source to your configured endpoint. Simply visiting a page, switching tabs or opening Settings does not.
 
-- **Display → In-tab popup** (default) floats over the page without opening another window. It opens about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Scroll inside the conversation while the title bar, source and composer stay in place. Drag the title to move it or the lower-right grip to resize it. Activating an open popup restores full opacity without recapturing the page or sending another request. Streaming continues, and your conversation, draft, position and size stay intact. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
+- **Display → In-tab popup** (default) floats over the page without opening another window. It opens about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Scroll inside the conversation while the title bar, source and composer stay in place. Drag the title to move it or the lower-right grip to resize it. Activating an open popup on the same source restores full opacity without recapturing the page or sending another request. Streaming continues, and your conversation, draft, position and size stay intact. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
 - **Close popup when the tab URL changes** (on by default) includes anchors, query parameters and in-page navigation. Turn it off to keep the original conversation when a site updates its URL without loading a new document. Full page loads still remove the popup.
 - **Action → Run first preset** (default) runs **Summarize** unless you changed the preset order. Choose **Preview first** to review sensitive content before sending. Save changes to apply your choices.
 
@@ -60,7 +60,9 @@ Both API formats use these settings for prompts, follow-ups and regeneration. Le
 - **YouTube** — click **Page Prompts** in the action row below a desktop video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
 - **Gmail** — open an email and click **Page Prompts** after **More** (⋮) in the message toolbar. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
-Both buttons appear automatically in popup and side panel mode. Closing the popup leaves the button available. The Chrome toolbar button, **Alt+P** and right-click menu also work on both sites.
+- **X.com** — click **Page Prompts** at the end of the action row under a post or reply. The button captures the author handle when available and the post’s own text, not the surrounding timeline, replies, quoted cards or media. Expand **Show more** first for long posts. Clicking the same unchanged post again keeps your answer and draft. Clicking another post starts a new conversation in the same popup or panel.
+
+Site buttons appear automatically in both display modes and remain after closing the popup. The Chrome toolbar, **Alt+P** and right-click menu still work. On X, use the post button rather than page capture to target a single post.
 
 Click the source row to see the full title, character count and captured text. **Preview first** puts the preset picker and **Run** inside the bottom composer. Alternatively type your own question and send it instead of a preset. After the first answer, only the follow-up box remains. Press Enter to send, Shift+Enter for a new line. To start over, use **↻ Use current tab** to clear the conversation and preview a fresh capture. Add, remove, edit or reorder presets in Settings.
 
@@ -91,11 +93,11 @@ On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard sh
 
 ## Privacy and permissions
 
-- No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer. The in-tab UI runs in an extension frame, isolated from the page. Only `panel.html` is web-accessible; the frame checks in with the injected script before loading settings. As with any overlay, the host page can obscure or remove it. Use the side panel if you prefer browser-owned UI.
-- With the default action, opening a new popup or activating the side panel contacts your configured model server immediately. In **Preview first**, only **Run**, **Send** or **Regenerate** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
-- **Gmail and YouTube only:** Page Prompts requests ongoing access to `https://mail.google.com/*` and `https://www.youtube.com/*`. A top-level script watches for the relevant toolbar, including during in-site navigation. Clicking the button does not grant Chrome’s `activeTab` permission, so the extension needs host access to open the popup and capture on demand. YouTube may receive a same-origin captions request during capture.
+- No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text or a clicked X post in session memory. The site buttons do not receive the key or answer. The in-tab UI runs in an extension frame, isolated from the page. Only `panel.html` is web-accessible; the frame checks in with the injected script before loading settings. As with any overlay, the host page can obscure or remove it. Use the side panel if you prefer browser-owned UI.
+- With the default action, opening a new popup, choosing a different X post or activating the side panel contacts your configured model server immediately. In **Preview first**, only **Run**, **Send** or **Regenerate** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
+- **Gmail, YouTube and X only:** Page Prompts requests ongoing access to `https://mail.google.com/*`, `https://www.youtube.com/*` and `https://x.com/*`. A top-level script watches for the relevant toolbar, including during in-site navigation. Clicking the button does not grant Chrome’s `activeTab` permission, so the extension needs host access to open the popup and capture on demand. YouTube may receive a same-origin captions request during capture.
 - **All other sites:** No scripts, styles or buttons are injected before activation. Opening Chrome’s context menu alone does not activate Page Prompts. The extension uses `activeTab` and `scripting` for on-demand access. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details.
-- **Save page as:** Close the popup with **×** before saving; fading it is not closing it. On Gmail and YouTube the embedded button can still appear in saved HTML. To save without it, disable the extension and refresh the page first.
+- **Save page as:** Close the popup with **×** before saving; fading it is not closing it. On Gmail, YouTube and X the embedded button can still appear in saved HTML. To save without it, disable the extension and refresh the page first.
 
 ## Development
 

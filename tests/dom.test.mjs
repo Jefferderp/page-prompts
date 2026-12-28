@@ -8,12 +8,41 @@ after(() => browser.close());
 async function fixture(url,html) {
   const page = await browser.newPage();
   page.setDefaultTimeout(2000);
-  await page.route('**/*', route => route.fulfill({contentType:'text/html',body:html}));
+  await page.route('**/*', route => route.fulfill({contentType:'text/html; charset=utf-8',body:html}));
   await page.goto(url);
   return page;
 }
 const extract = page => page.evaluate(readFileSync('extension/source.js','utf8'));
 const embed = page => page.addScriptTag({path:'extension/embed.js'});
+test('X launches only the clicked post, even after the timeline recycles a row', async () => {
+  const post = (user,id,text) => `<article data-testid="tweet">
+    <div data-testid="User-Name">${user} @${user}<a role="link" href="/${user}/status/${id}"><time>1h</time></a></div>
+    <div data-testid="tweetText">${text}</div>
+    <div role="link"><div data-testid="tweetText">Quoted post</div></div>
+    <div role="group"><button data-testid="reply">Reply</button><button data-testid="like">42</button></div></article>`;
+  const page = await fixture('https://x.com/home',post('Other',1,'Not this')+post('Sam',2,'Second<br>line <img alt="🚀"><span hidden>secret</span>'));
+  await page.evaluate(() => {
+    window.sent = [];
+    window.chrome.runtime = {sendMessage:m=>{sent.push(m);return true;}};
+    document.onclick = () => window.navigated = true;
+  });
+  await embed(page);
+  const buttons = page.locator('[role=group] button[title="Page Prompts"]');
+  await buttons.nth(1).waitFor();
+  await buttons.first().evaluate(el => el.click());
+  assert.deepEqual(await page.evaluate(()=>sent),[]);
+  await buttons.nth(1).click();
+  assert.deepEqual(await page.evaluate(()=>sent),[{tweet:{id:'2',title:'@Sam',text:'Second\nline 🚀'}}]);
+  assert.ok(!await page.evaluate(()=>window.navigated));
+  await page.locator('article').last().evaluate(el=>{
+    el.querySelector('a').href='/Sam/status/3';
+    el.querySelector('[data-testid=tweetText]').textContent='Recycled';
+    el.querySelector('[role=group]').replaceChildren(el.querySelector('[data-testid=reply]'));
+  });
+  await buttons.nth(1).press('Enter');
+  assert.deepEqual(await page.evaluate(()=>sent.at(-1)),{tweet:{id:'3',title:'@Sam',text:'Recycled'}});
+  assert.equal(await buttons.count(),2);
+});
 test('reads article without sidebar, controls or invisible text; selection wins', async () => {
   const page = await fixture('https://example.org/', '<nav>Ad</nav><article><p>Article contents</p><div hidden>private</div><button>share</button><aside>sidebar</aside></article>');
   assert.equal((await extract(page)).text, 'Article contents');
