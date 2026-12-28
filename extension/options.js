@@ -1,4 +1,4 @@
-import {access, endpoint, load, validate, efforts, watchOpacity} from './settings.js';
+import {access, endpoint, load, validate, efforts, watchPercent} from './settings.js';
 
 const $ = selector => document.querySelector(selector);
 const list = $('#presets');
@@ -8,34 +8,37 @@ const settings = await load();
 for (const field of fields) $('#'+field).value = settings[field];
 $('#autoClose').checked = settings.autoClose !== false;
 
-const opacity = $('#inactiveOpacity');
-const opacityHint = $('#opacityHint');
-const defaultOpacityHint = opacityHint.textContent;
-let savedOpacity;
-const showOpacity = () => {
-  const percent = `${opacity.value}%`;
-  opacity.setAttribute('aria-valuetext',percent);
-  $('#opacityValue').value = percent;
-};
-await watchOpacity(value => {
-  savedOpacity = value;
-  opacity.value = value;
-  showOpacity();
-});
-opacity.disabled = false;
-opacity.oninput = showOpacity;
-opacity.onchange = async () => {
-  const inactiveOpacity = opacity.valueAsNumber;
-  try {
-    await chrome.storage.local.set({inactiveOpacity});
-    savedOpacity = inactiveOpacity;
-    opacityHint.textContent = defaultOpacityHint;
-  } catch {
-    opacity.value = savedOpacity;
-    showOpacity();
-    opacityHint.textContent = 'Could not save opacity. Try again.';
-  }
-};
+async function bindSlider(key, name) {
+  const slider = $('#'+key);
+  const hint = $('#'+name+'Hint');
+  const defaultHint = hint.textContent;
+  let saved;
+  const show = () => {
+    const percent = `${slider.value}%`;
+    slider.setAttribute('aria-valuetext',percent);
+    $('#'+name+'Value').value = percent;
+  };
+  await watchPercent(key, value => {
+    saved = value;
+    slider.value = value;
+    show();
+  });
+  slider.disabled = false;
+  slider.oninput = show;
+  slider.onchange = async () => {
+    const value = slider.valueAsNumber;
+    try {
+      await chrome.storage.local.set({[key]:value});
+      saved = value;
+      hint.textContent = defaultHint;
+    } catch {
+      slider.value = saved;
+      show();
+      hint.textContent = `Could not save ${name}. Try again.`;
+    }
+  };
+}
+await Promise.all([bindSlider('popupPosition','position'), bindSlider('inactiveOpacity','opacity')]);
 
 const controls = [...document.querySelectorAll('#parameters :is(input, select, textarea)')];
 for (const effort of efforts) $('#effort').add(new Option(effort, effort));

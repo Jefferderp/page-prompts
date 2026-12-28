@@ -125,7 +125,7 @@ try {
   console.log('PASS options + host permission + parameter validation and persistence');
   const page = await ctx.newPage();
   await page.route('https://mail.google.com/**',route => route.fulfill({contentType:'text/html',body:`
-    <style>.G-atb {margin-left:440px} [role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
+    <style>.G-atb {margin-left:65vw} [role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
     <div class="G-atb"><div role="toolbar" gh="mtb">
       <div class="G-Ni"><button>Back</button><button>Archive</button></div>
       <div class="G-Ni"><div role="button" class="nf" aria-label="More">⋮</div></div>
@@ -209,8 +209,7 @@ try {
   const firstPopup = await bounds(popup);
   const width = await page.evaluate(()=>innerWidth);
   assert.equal(firstPopup.width,Math.min(780,Math.max(400,Math.floor(width/3)-24)));
-  assert.equal(firstPopup.x,16,'open with a 16px left gutter');
-  assert.ok(firstPopup.x + firstPopup.width/2 < width/3);
+  assert.equal(firstPopup.x,Math.round(width/4),'left edge starts a quarter of the way across the viewport');
   assert.equal(firstPopup.height,await page.evaluate(()=>innerHeight-32),'height capped to viewport');
 
   const checkStop = d => {
@@ -357,10 +356,10 @@ try {
   await expectTheme(popup,'rgb(255, 255, 255)');
   await page.evaluate(()=>document.body.style.background='#121212');
   await expectTheme(popup,'rgb(0, 0, 0)');
-  // Left-aligned popup overlaps Gmail's dark sidebar, not the reading pane.
+  // Keep the message clear of the popup so sampling the shell would fail.
   await page.evaluate(()=>{
     const pane = document.querySelector('[role=main]');
-    pane.style.cssText = 'position:fixed;inset:120px 0 0 300px;background:white';
+    pane.style.cssText = 'position:fixed;inset:120px 0 0 65vw;background:white';
     pane.querySelector('.a3s').style.height = '200vh';
     const offscreen = pane.appendChild(document.createElement('div'));
     offscreen.className = 'a3s';
@@ -642,7 +641,7 @@ try {
   await expectOpacity(.3);
   console.log('PASS keyboard-only first focus and blur');
   const initial = await bounds(floating);
-  assert.equal(initial.x,16);
+  assert.equal(initial.x,Math.round(width/4));
   assert.equal(initial.height,Math.min(await page.evaluate(()=>innerHeight-32),1080));
   assert.equal((await popups()).length,0);
   assert.equal(requests.length,before+2);
@@ -691,6 +690,12 @@ try {
   await floating.waitForSelector('#send:visible');
   assert.equal(requests.length,before+3);
   console.log('PASS in-tab launch, drag, resize, manual preview and reuse');
+  const setPosition = async value => {
+    await options.locator('#popupPosition').fill(String(value));
+    await options.waitForFunction(async n=>(await chrome.storage.local.get('popupPosition')).popupPosition===n,value);
+  };
+  await setPosition(37);
+  assert.deepEqual(await bounds(floating),resized,'changing the default leaves open popups alone');
   const other = await ctx.newPage();
   await other.route('http://news.test/**',route=>route.fulfill({contentType:'text/html',
     headers:{'Content-Security-Policy':"default-src 'none'; frame-src 'none'"},body:'<article>Other article</article>'}));
@@ -698,6 +703,7 @@ try {
   keys('alt+p');
   const another = await frameIn(other);
   await another.waitForSelector('#follow:visible');
+  assert.equal((await bounds(another)).x,Math.round(width*0.37));
   assert.equal(await another.textContent('#text'),'Other article');
   assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
   assert.equal((await popups()).length,0);
@@ -710,10 +716,18 @@ try {
   await options.click('#save');
   await options.locator('#status').getByText('Saved').waitFor();
   await other.bringToFront();
-  for (const change of [()=>location.hash='next',()=>history.pushState({},'', '?view=2#next'),()=>history.replaceState({},'', '/read?view=2#next')]) {
+  for (const [position,change] of [
+    [0,()=>location.hash='next'],
+    [100,()=>history.pushState({},'', '?view=2#next')],
+    [25,()=>history.replaceState({},'', '/read?view=2#next')]
+  ]) {
+    await setPosition(position);
     keys('alt+p');
     const frame = await frameIn(other);
     await frame.waitForSelector('#preset:visible');
+    const rect = await bounds(frame);
+    const expectedX = {0:16, 100:width-rect.width-16, 25:Math.round(width/4)};
+    assert.equal(rect.x,expectedX[position]);
     await other.evaluate(()=>history.replaceState({foo:1},'',location.href));
     await delay(120);
     assert.equal(frame.isDetached(),false);

@@ -1,11 +1,11 @@
-import {watchOpacity} from './settings.js';
+import {watchPercent} from './settings.js';
 
 // Authorize the iframe and route Close through the extension, not page events.
 export async function mount(tabId) {
   // A restored document cannot reuse a port disconnected by the back/forward cache.
   const send = message => chrome.tabs.sendMessage(tabId,message,{frameId:0}).catch(() => false);
   if (await send('authorize') !== true) return false;
-  await watchOpacity(inactiveOpacity => send({inactiveOpacity}));
+  await watchPercent('inactiveOpacity', inactiveOpacity => send({inactiveOpacity}));
   // Chrome doesn't propagate :focus-within across this out-of-process iframe.
   // Use keyboard-visible focus so a click on the answer doesn't pin opacity.
   let focused = false;
@@ -30,5 +30,10 @@ export async function mount(tabId) {
   const handle = document.createElement('div');
   handle.id = 'resize';
   document.body.append(handle);
-  return {ready:() => send('ready'), configure:settings => send({autoClose:settings.autoClose !== false})};
+  // Snapshot position once per mount; live changes must not move an open popup.
+  const {popupPosition} = await chrome.storage.local.get('popupPosition').catch(() => ({}));
+  return {
+    ready:() => send({ready:true, popupPosition:Number.isInteger(popupPosition) ? popupPosition : 25}),
+    configure:settings => send({autoClose:settings.autoClose !== false})
+  };
 }

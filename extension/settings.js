@@ -12,16 +12,17 @@ Match the level of detail to the source. Keep a short message brief and give a c
 };
 
 // An appearance change must not reset the conversation or abort a stream.
-export async function watchOpacity(apply) {
-  const update = value => apply(Number.isInteger(value) && value >= 10 && value <= 100 ? value : 30);
+export async function watchPercent(key, apply) {
+  const [min, fallback] = key === 'popupPosition' ? [0,25] : [10,30];
+  const update = value => apply(Number.isInteger(value) && value >= min && value <= 100 ? value : fallback);
   let changed = false;
-  chrome.storage.local.onChanged.addListener(({inactiveOpacity}) => {
-    if (!inactiveOpacity) return;
+  chrome.storage.local.onChanged.addListener(changes => {
+    if (!changes[key]) return;
     changed = true;
-    update(inactiveOpacity.newValue);
+    update(changes[key].newValue);
   });
-  const values = await chrome.storage.local.get('inactiveOpacity').catch(() => ({}));
-  if (!changed) await update(values.inactiveOpacity);
+  const values = await chrome.storage.local.get(key).catch(() => ({}));
+  if (!changed) await update(values[key]);
 }
 
 function endpointUrl(base) {

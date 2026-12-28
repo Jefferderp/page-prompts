@@ -55,8 +55,8 @@ section {background:var(--paper); border:1px solid var(--line); border-radius:18
 .options section {margin-bottom:18px}
 .appearance h2 label {margin:0; font:inherit}
 #theme {width:auto}
-#inactiveOpacity {accent-color:var(--accent); cursor:pointer; margin:0; padding:0; min-height:32px}
-#opacityValue {min-width:4ch; text-align:right; color:var(--accent); font-variant-numeric:tabular-nums; font-weight:600}
+.appearance input[type=range] {accent-color:var(--accent); cursor:pointer; margin:0; padding:0; min-height:32px}
+.appearance output {min-width:4ch; text-align:right; color:var(--accent); font-variant-numeric:tabular-nums; font-weight:600}
 label {font-weight:600; display:block; margin-top:16px; min-width:0}
 label>*:not(span) {margin-top:6px; font-weight:400}
 .pair {display:grid; grid-template-columns: 1fr 1fr; gap:16px}

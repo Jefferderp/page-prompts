@@ -16,13 +16,15 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light, **Catppuccin Mocha**, **Mocha Dusk** or **AMOLED** for dark. Your previous dark selection is preserved. Appearance changes save immediately without clearing the conversation.
 
+**Popup starting position** sets where the left edge of a new popup opens, measured across the full width of the tab. The default is **25%**. The slider saves immediately. Use 0% for the previous left-aligned layout or 100% to align right. The popup keeps a 16 px margin where possible. Changing this setting never moves an open popup.
+
 **Inactive popup opacity** defaults to **30%**. Each activation starts fully opaque, even if you keep reading the page. After you first hover over the popup or move keyboard focus into it, it fades only when both the pointer and keyboard focus are outside. Adjust the slider from 10% to 100% (no fading). The side panel stays opaque.
 
 ## On activation
 
 By default, opening a new popup or activating the side panel immediately sends the source to your configured endpoint. Simply visiting a page, switching tabs or opening Settings does not.
 
-- **Display → In-tab popup** (default) floats over the page without opening another window. It opens on the left, about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Scroll inside the conversation while the title bar, source and composer stay in place. Drag the title to move it or the lower-right grip to resize it. Activating an open popup restores full opacity without recapturing the page or sending another request. Streaming continues, and your conversation, draft, position and size stay intact. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
+- **Display → In-tab popup** (default) floats over the page without opening another window. It opens about one third of the viewport wide, up to 780 × 1080. Narrow windows prioritize a readable width. Scroll inside the conversation while the title bar, source and composer stay in place. Drag the title to move it or the lower-right grip to resize it. Activating an open popup restores full opacity without recapturing the page or sending another request. Streaming continues, and your conversation, draft, position and size stay intact. Each tab has its own conversation. Close with **×**; reloading the page also removes the popup. Choose **Side panel** to keep the results visible across pages or if a site blocks the overlay.
 - **Close popup when the tab URL changes** (on by default) includes anchors, query parameters and in-page navigation. Turn it off to keep the original conversation when a site updates its URL without loading a new document. Full page loads still remove the popup.
 - **Action → Run first preset** (default) runs **Summarize** unless you changed the preset order. Choose **Preview first** to review sensitive content before sending. Save changes to apply your choices.
 

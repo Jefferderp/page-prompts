@@ -49,13 +49,13 @@
     const fade = engaged && !focused && !dragging;
     style.cssRules[1].style.setProperty('opacity',String(fade ? inactive : 1),'important');
   }
-  let width, height = 1080, x = 16, y;
+  let width, height = 1080, x, y, position = 25;
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
   function layout() {
     const initial = clamp(Math.floor(innerWidth/3)-24,400,780);
     const w = Math.min(width ?? initial,Math.max(1,innerWidth-32));
     const h = Math.min(height,Math.max(1,innerHeight-32));
-    const left = clamp(x, 16, innerWidth-w-16);
+    const left = clamp(x ?? Math.round(innerWidth*position/100), 16, innerWidth-w-16);
     const top = clamp(y ?? Math.round((innerHeight-h)/2), 16, innerHeight-h-16);
     const css = style.cssRules[0].style;
     for (const [key,value] of Object.entries({left,top,width:w,height:h})) css.setProperty(key,`${value}px`,'important');
@@ -85,7 +85,12 @@
       autoClose = message.autoClose;
       respond(true);
       checkUrl();
-    } else if (message === 'ready') {
+    } else if (message?.ready === true) {
+      const {popupPosition} = message;
+      if (Number.isInteger(popupPosition) && popupPosition >= 0 && popupPosition <= 100) {
+        position = popupPosition;
+        layout();
+      }
       const css = style.cssRules[0].style;
       css.setProperty('visibility','visible','important');
       css.setProperty('pointer-events','auto','important');

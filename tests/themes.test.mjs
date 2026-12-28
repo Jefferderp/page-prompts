@@ -18,6 +18,23 @@ before(async () => {
 });
 after(() => context?.close());
 
+test('popup position starts at 25%, saves independently and falls back on invalid values',async () => {
+  const slider = page.getByRole('slider',{name:'Popup starting position'});
+  await page.locator('.name').first().waitFor();
+  assert.equal(await slider.count(),1);
+  assert.equal(await slider.getAttribute('aria-valuetext'),'25%');
+  await slider.press('Home');
+  await page.waitForFunction(async ()=>(await chrome.storage.local.get('popupPosition')).popupPosition===0);
+  await page.reload();
+  await page.locator('#popupPosition:enabled').waitFor();
+  assert.equal(await slider.inputValue(),'0');
+  assert.equal(await page.textContent('#positionValue'),'0%');
+  assert.equal(await page.evaluate(async ()=>(await chrome.storage.local.get('settings')).settings),undefined);
+  await page.evaluate(()=>chrome.storage.local.set({popupPosition:101}));
+  await page.waitForFunction(()=>document.querySelector('#popupPosition').value==='25');
+  await page.evaluate(()=>chrome.storage.local.remove('popupPosition'));
+});
+
 test('inactive popup opacity defaults to 30%, persists independently and rejects invalid storage',async () => {
   const slider = page.getByRole('slider',{name:'Inactive popup opacity'});
   await page.locator('#inactiveOpacity:enabled').waitFor();
