@@ -42,6 +42,8 @@ try {
   const options = await ctx.newPage();
   await options.goto(root+'/options.html');
   assert.equal(await options.locator('.name').inputValue(), 'Summarize');
+  const summary = await options.inputValue('.prompt');
+  assert.match(summary, /^Summarize the /);
   await options.fill('#base',base);
   await options.fill('#model','local/model:7b');
   await options.fill('#key','test-only');
@@ -104,6 +106,7 @@ try {
   assert.equal(requests[0].path,'/v1/chat/completions');
   assert.equal(requests[0].auth,'Bearer test-only');
   assert.equal(requests[0].body.model,'local/model:7b');
+  assert.ok(requests[0].body.messages[0].content.startsWith(summary));
   assert.equal(requests[0].body.max_completion_tokens,720);
   assert.equal(requests[0].body.reasoning_effort,'medium');
   assert.deepEqual(requests[0].body.stop,[' END','###']);

@@ -1,6 +1,26 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {defaults, endpoint, access, validate, conversation} from '../extension/settings.js';
+import {defaults, endpoint, access, validate, conversation, load} from '../extension/settings.js';
+
+test('Summarize asks for a summary before any formatting or source guidance', () => {
+  const {prompt} = defaults.presets[0];
+  assert.match(prompt, /^Summarize the /);
+  assert.match(conversation(prompt, {kind:'Article', title:'Example', text:'Text'})[0].content, /^Summarize the /);
+});
+
+test('only the exact original Summarize preset upgrades in place', async t => {
+  const original = {name:'Summarize', prompt:'Lead with the main point in one sentence. Then give up to five concise bullets covering the most important facts, numbers and caveats. Include any explicit decisions, next steps, owners and deadlines. Skip filler and repetition. Use only the source, keep its language, and flag missing context rather than guessing.'};
+  const renamed = {...original, name:'Short version'};
+  const edited = {...original, prompt:original.prompt + ' Write in French.'};
+  const saved = {...defaults, model:'any', presets:[renamed, original]};
+  globalThis.chrome = {storage:{local:{get:async () => ({settings:structuredClone(saved)})}}};
+  t.after(() => {delete globalThis.chrome;});
+  assert.deepEqual(await load(), {...saved, presets:[renamed, defaults.presets[0]]});
+  saved.presets = [edited];
+  assert.deepEqual(await load(), saved);
+  saved.presets = [renamed];
+  assert.deepEqual(await load(), saved);
+});
 
 test('single endpoint: supports base, path prefix, explicit route, params and switching', () => {
   assert.equal(endpoint('https://example.org/proxy/v1///', 'chat'), 'https://example.org/proxy/v1/chat/completions');

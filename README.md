@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.1.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.0/page-prompts-1.1.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.1.1.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.1/page-prompts-1.1.1.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -26,7 +26,7 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 - **Chat Completions:** frequency and presence penalties (−2 to 2), integer seed and up to four stop sequences (one per line, spaces preserved). The token limit uses `max_completion_tokens`; select `max_tokens` for older servers. Reasoning uses `reasoning_effort`.
 - **Responses:** uses `max_output_tokens` and `reasoning.effort`. Saved Chat-only parameters are retained but not sent.
 
-Support varies by model and server. If a request is rejected, clear optional values and try again. The output budget may include reasoning tokens and does not change the source size limit.
+**Reasoning effort** accepts `none`, `minimal`, `low`, `medium`, `high` or `xhigh`. Provider default omits the field; `none` explicitly asks the model not to reason. Support varies by model and server. If a request is rejected, clear optional values and try again. The output budget may include reasoning tokens and does not change the source size limit.
 
 ## Use
 
@@ -35,6 +35,8 @@ Support varies by model and server. If a request is rejected, clear optional val
 - **Gmail** — open an email and click the icon in the toolbar above it. Check the preview: the subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
 Choose **Summarize** or another preset and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
+
+**Summarize** asks for an overview followed by supporting details, with no fixed bullet limit. It asks for decisions and open questions in email threads. The new wording applies automatically if you kept the original name and instructions. Edited, renamed or removed presets stay as you left them.
 
 The panel holds a snapshot, not a live feed. Switching tabs does not silently replace it. Launch again to use a different source; **Use current tab** also works on tabs where access is already granted. A new capture or settings change clears the conversation. Inputs over 120,000 characters are clipped with a warning. For smaller context windows, select a shorter passage.
 
@@ -68,7 +70,7 @@ Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playw
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.1.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.1.1.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
