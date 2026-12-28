@@ -4,6 +4,7 @@
   const existing = globalThis.pagePromptsOverlay;
   if (existing?.host.isConnected) {
     if (!existing.host.matches(':popover-open')) existing.host.showPopover();
+    existing.resetOpacity();
     return existing.token;
   }
   existing?.destroy();
@@ -23,15 +24,27 @@
     visibility:hidden!important;pointer-events:none!important;
     inset:auto!important;overflow:hidden!important;border-radius:18px!important;
     box-shadow:0 0 0 1px #8885,0 8px 24px #0002,0 20px 75px #0004!important;}
-    :host(:not(:hover)) {opacity:.3!important}
+    :host(:not(:hover)) {opacity:1!important}
     :host::backdrop {background:transparent!important;pointer-events:none!important}
     @media (prefers-reduced-motion:no-preference) {
       :host {transition:opacity 150ms ease!important}
     }`);
   root.adoptedStyleSheets = [style];
-  let inactive = .3, focused = false, dragging = false;
+  let inactive = .3, focused = false, dragging = false, engaged = false;
+  // A fresh capture stays readable until the user first enters the popup.
+  function resetOpacity() {
+    engaged = host.matches(':hover');
+    updateOpacity();
+  }
+  host.addEventListener('pointerenter', event => {
+    if (!event.isTrusted || engaged) return;
+    engaged = true;
+    updateOpacity();
+  });
   function updateOpacity() {
-    style.cssRules[1].style.setProperty('opacity',String(focused || dragging ? 1 : inactive),'important');
+    engaged ||= focused || dragging;
+    const fade = engaged && !focused && !dragging;
+    style.cssRules[1].style.setProperty('opacity',String(fade ? inactive : 1),'important');
   }
   let width, height = 1080, x, y;
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
@@ -130,7 +143,7 @@
     };
   }
   const mountTimeout = setTimeout(destroy,5000);
-  globalThis.pagePromptsOverlay = {host,token,destroy};
+  globalThis.pagePromptsOverlay = {host,token,destroy,resetOpacity};
   chrome.runtime.onMessage.addListener(onMessage);
   addEventListener('resize',layout);
   // Includes pushState and replaceState without patching the page's History API.

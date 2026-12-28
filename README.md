@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.7.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.7.0/page-prompts-1.7.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.7.1.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.7.1/page-prompts-1.7.1.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -16,7 +16,7 @@ For an update, replace the files in the same folder and click Reload on the exte
 
 Choose a primary for each mode: **Catppuccin Latte** or **Pure White** for light, **Catppuccin Mocha**, **Mocha Dusk** or **AMOLED** for dark. Your previous dark selection is preserved. Appearance changes save immediately without clearing the conversation.
 
-**Inactive popup opacity** defaults to **30%**. Hover over the popup or move keyboard focus into it for full opacity. Adjust the slider from 10% to 100% (no fading). The side panel stays opaque.
+**Inactive popup opacity** defaults to **30%**. Each activation starts fully opaque, even if you keep reading the page. After you first hover over the popup or move keyboard focus into it, it fades only when both the pointer and keyboard focus are outside. Adjust the slider from 10% to 100% (no fading). The side panel stays opaque.
 
 ## On activation
 
@@ -89,7 +89,7 @@ Manifest V3, JavaScript, no build step. The local Markdown lexer is [Marked 18.4
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.7.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.7.1.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
