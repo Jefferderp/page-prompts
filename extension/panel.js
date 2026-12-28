@@ -1,5 +1,6 @@
 import {load, endpoint, conversation, access} from './settings.js';
 import {generate} from './api.js';
+import {format} from './markdown.js';
 
 const $ = id => document.getElementById(id);
 const limit = 120000;
@@ -84,20 +85,6 @@ async function capture({tabId, selection, url, run}) {
   } else $('preset').focus({preventScroll:true});
 }
 
-// Render only a small formatting subset. No provider HTML or remote media.
-function format(node, text) {
-  node.replaceChildren();
-  for (const part of text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g)) {
-    const bold = part.startsWith('**') && part.endsWith('**') && part.length > 4;
-    const code = part.startsWith('`') && part.endsWith('`') && part.length > 2;
-    if (bold || code) {
-      const span = document.createElement(bold ? 'strong' : 'code');
-      span.textContent = bold ? part.slice(2,-2) : part.slice(1,-1);
-      node.append(span);
-    } else node.append(part);
-  }
-}
-
 let lastPreset;
 async function send(question) {
   if (!source || pending || !settings.model) return;
@@ -126,7 +113,12 @@ async function send(question) {
   card.append(heading,output);
   $('answers').append(card);
   card.scrollIntoView({block:'nearest'});
-  let started = false;
+  let partial = '', paint;
+  function flush() {
+    clearTimeout(paint);
+    paint = undefined;
+    if (controller === pending && partial) format(output,partial);
+  }
   const timeout = setTimeout(() => controller.abort('timeout'), 300000);
   try {
     if (!await chrome.permissions.contains(access(settings.base))) throw new Error('Open Settings and save again to grant endpoint access.');
@@ -134,13 +126,12 @@ async function send(question) {
     const answer = await generate({...settings, url:endpoint(settings.base, settings.api)}, messages, {
       signal:controller.signal,
       onText(delta) {
-        if (!started) output.textContent = '';
-        started = true;
-        output.append(delta);
+        partial += delta;
+        // Coalesce bursts without waiting for the stream to go quiet.
+        paint ??= setTimeout(flush,40);
       }
     });
     if (controller !== pending) return;
-    format(output, answer);
     history = [...messages, {role:'assistant',content:answer}];
     $('question').value = '';
     copy.hidden = false;
@@ -151,11 +142,12 @@ async function send(question) {
     };
   } catch (error) {
     if (controller !== pending) return;
-    if (!started) card.remove();
+    if (!partial) card.remove();
     const reason = controller.signal.reason;
-    $('notice').textContent = (started ? 'Partial answer. ' : '') + (reason === 'timeout' ? 'Request timed out.' : reason ? 'Stopped.' : error.message);
+    $('notice').textContent = (partial ? 'Partial answer. ' : '') + (reason === 'timeout' ? 'Request timed out.' : reason ? 'Stopped.' : error.message);
   } finally {
     clearTimeout(timeout);
+    if (paint !== undefined) flush();
     if (controller === pending) {
       pending = null;
       state();
@@ -176,10 +168,7 @@ document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
   if (event.shiftKey && !/^[1-9/]$/.test(event.key)) return;
   const modified = event.ctrlKey || event.metaKey;
-  if (event.key === 'Escape' && !modified && pending) {
-    event.preventDefault();
-    $('stop').click();
-  } else if (event.target === $('question')) {
+  if (event.target === $('question')) {
     if (event.key !== 'Enter') return;
     event.preventDefault();
     if (!event.repeat) $('follow').requestSubmit();

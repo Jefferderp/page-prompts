@@ -9,12 +9,27 @@ import {setTimeout as delay} from 'node:timers/promises';
 const ext = resolve(process.env.EXT || 'extension');
 const server = createServer();
 const requests = [];
+// Hold a live stream between chunks so tests cannot pass on final rendering alone.
+let stream;
+const markdown = [
+  '## Findings\n\n**Quarterly',
+  ' results** are *up*; ~~draft~~.\n\n3. First\n   - Nested `item`\n4. Next\n\n> Check the [report](https://example.org/a).\n\n',
+  '| Team | Score |\n| --- | ---: |\n| A | **42** |\n\n---\n\n```js\nconst x = "<b>";',
+  '\n```\n\n- [x] Done\n\n![diagram](https://example.org/pixel) [unsafe](javascript:alert(1)) <img src=x onerror=alert(1)>'
+];
 server.on('request', async (req,res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
   requests.push({path:req.url, auth:req.headers.authorization, body:JSON.parse(body)});
   res.writeHead(200, {'Content-Type':'text/event-stream'});
   const data = v => res.write(`data: ${JSON.stringify(v)}\n\n`);
+  if (stream) {
+    const answers = req.url.endsWith('responses');
+    stream.push = delta => data(answers ? {type:'response.output_text.delta',delta} : {choices:[{delta:{content:delta}}]});
+    stream.end = () => res.end(answers ? 'data: {"type":"response.completed"}\n\n' : 'data: [DONE]\n\n');
+    stream.push(markdown[0]);
+    return;
+  }
   if (req.url.endsWith('responses')) {
     data({type:'response.output_text.delta', delta:'Second answer'});
     data({type:'response.completed', response:{status:'completed'}});
@@ -138,6 +153,18 @@ try {
   assert.equal((await popups()).length,1,'one floating popup');
   assert.equal((await popups())[0].width,520);
   await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
+  await popup.keyboard.press('Escape');
+  assert.equal(await popup.locator('#stop').getAttribute('aria-keyshortcuts'),null);
+  const checkStop = d => {
+    const button = d.querySelector('#stop');
+    const box = button.getBoundingClientRect();
+    const icon = button.querySelector('svg rect')?.getBoundingClientRect();
+    return button.textContent.trim() === 'Stop generating' && icon?.width >= 10 && icon.width === icon.height &&
+      parseFloat(d.defaultView.getComputedStyle(button).fontSize) >= 15.6 && box.height >= 38 &&
+      Math.abs(d.documentElement.clientWidth - box.right - 16) <= 1 &&
+      Math.abs(d.defaultView.innerHeight - box.bottom - 16) <= 1;
+  };
+  assert.ok(await popup.evaluate(`(${checkStop})(document)`),'lower-right stop chip in popup');
   await popup.waitForSelector('#follow:visible');
   assert.equal(requests.length,1,'exactly one automatic request');
   const panel = fn => options.evaluate(`(${fn})(chrome.extension.getViews().find(v => v.location.pathname==='/panel.html')?.document)`);
@@ -175,10 +202,25 @@ try {
   await waitPanel(d => d.querySelectorAll('.output').length === 2 && !d.querySelector('#follow').hidden);
   assert.deepEqual(requests[1].body.messages.slice(-2),[{role:'assistant',content:'First answer **complete**'},{role:'user',content:'What else?'}]);
   assert.equal(requests[1].body.top_p,0.85);
+  stream = {};
   await panel(d => d.querySelector('#run').click());
-  await waitPanel(d=>d.querySelector('.output')?.textContent==='First answer');
-  await panel(d=>d.querySelector('#stop').click());
+  await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
+  stream.push(markdown[1]);
+  await waitPanel(d=>d.querySelector('.output strong')?.textContent==='Quarterly results');
+  assert.equal(await popup.innerText('.output ol[start="3"] ul code'),'item');
+  assert.equal(await popup.innerText('.output em'),'up');
+  assert.equal(await popup.innerText('.output del'),'draft');
+  stream.push(markdown[2]);
+  await waitPanel(d=>d.querySelector('.output pre code')?.textContent.includes('<b>'));
+  assert.equal(await popup.innerText('.output td strong'),'42');
+  assert.equal(await popup.locator('.output hr').count(),1);
+  await popup.evaluate(()=>scrollTo(0,document.body.scrollHeight));
+  assert.ok(await panel(checkStop));
+  assert.ok(await popup.evaluate(()=>document.querySelector('pre').getBoundingClientRect().bottom < document.querySelector('#stop').getBoundingClientRect().top));
+  await popup.getByRole('button',{name:'Stop generating'}).click();
+  stream = null;
   await waitPanel(d=>d.querySelector('#notice').textContent.includes('Stopped'));
+  assert.equal(await popup.innerText('.output pre code'),'const x = "<b>";');
   console.log('PASS follow-up context and mid-stream cancellation');
   await options.bringToFront();
   await options.click('#parameters summary');
@@ -193,9 +235,25 @@ try {
   await page.bringToFront();
   await page.route('https://www.youtube.com/**',route => route.fulfill({contentType:'text/html',body:`<ytd-watch-flexy video-id="q123"><ytd-watch-metadata><h1>Solar panels</h1><div id="actions"><div id="top-level-buttons-computed"><button>Share</button></div></div></ytd-watch-metadata><ytd-transcript-segment-renderer><span class="segment-text">Test transcript</span></ytd-transcript-segment-renderer></ytd-watch-flexy>`}));
   await page.goto('https://www.youtube.com/watch?v=q123');
+  stream = {};
   await icon.click();
   await waitPanel(d => d.querySelector('#text').textContent==='Test transcript');
+  await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
+  stream.push(markdown.slice(1).join(''));
+  await waitPanel(d=>d.querySelector('.output')?.textContent.includes('unsafe'));
+  assert.equal(await popup.locator('.output img, .output script, .output b, .output [onerror]').count(),0);
+  assert.equal(await popup.locator('.output a').count(),1);
+  assert.equal(await popup.getAttribute('.output blockquote a','href'),'https://example.org/a');
+  assert.match(await popup.getAttribute('.output a','rel'),/noreferrer/);
+  assert.equal(await popup.isVisible('#stop'),true);
+  stream.end();
+  stream = null;
   await waitPanel(d => !d.querySelector('#follow').hidden);
+  assert.equal(await popup.innerText('.output th:first-child'),'Team');
+  await popup.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:text=>window.copied=text}}));
+  await popup.getByRole('button',{name:'Copy',exact:true}).click();
+  assert.equal(await popup.evaluate(()=>window.copied),markdown.join(''));
+  console.log('PASS live Markdown for both APIs, safe links, inert HTML/media and raw copy');
   assert.equal((await popups()).length,1);
   assert.equal(requests.length,4);
   assert.match(requests.at(-1).body.input[0].content,/^Summarize/);
@@ -311,11 +369,12 @@ try {
   await focusPanel();
   keys('ctrl+Return');
   await waitPanel(d=>d.querySelector('.output')?.textContent==='First answer');
-  assert.equal(await panel(d=>d.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',shiftKey:true,bubbles:true,cancelable:true}))),true);
+  assert.ok(await panel(checkStop),'lower-right stop chip in side panel');
+  assert.equal(await panel(d=>d.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}))),true);
   keys('Escape');
-  await waitPanel(d=>d.querySelector('#notice').textContent.includes('Stopped'));
+  await waitPanel(d=>!d.querySelector('#follow').hidden && d.querySelector('.output strong')?.textContent==='complete');
   assert.deepEqual(Object.keys(requests.at(-1).body).sort(),['messages','model','stream']);
-  console.log('PASS settings, reset, save, selection and stop shortcuts');
+  console.log('PASS settings, reset, save, selection and Escape leaves generation alone');
   const before = requests.length;
   await options.bringToFront();
   await options.selectOption('#activation','run');
@@ -358,5 +417,6 @@ try {
   assert.deepEqual(errors,[]);
 } finally {
   await ctx.close();
+  server.closeAllConnections();
   server.close();
 }

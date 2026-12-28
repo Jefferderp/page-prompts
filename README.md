@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.2.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.2.0/page-prompts-1.2.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.3.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.3.0/page-prompts-1.3.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -41,7 +41,11 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 - **YouTube** — click the icon in the actions row under a desktop watch video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
 - **Gmail** — open an email and look just after **More** (⋮) in the toolbar above the message. Click the speech bubble with a sparkle. Hover to confirm **Page Prompts**, or press **Alt+P** if the button is missing. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
-To apply another preset to the same source, choose it and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
+To apply another preset to the same source, choose it and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line.
+
+**Live Markdown** formats answers as they arrive, including headings, nested lists, emphasis, quotes, tables, and code blocks. Wide tables and code scroll horizontally. Copy and follow-up context retain the original Markdown. The renderer displays raw HTML as text and never loads remote images. Only HTTP(S) links are clickable; they open in a new tab.
+
+Click **■ Stop generating** at the lower right to cancel and keep the partial answer visible. Escape no longer stops generation.
 
 **Summarize** asks for an overview followed by supporting details, with no fixed bullet limit. It asks for decisions and open questions in email threads. The new wording applies automatically if you kept the original name and instructions. Edited, renamed or removed presets stay as you left them.
 
@@ -58,7 +62,6 @@ The popup or panel holds a snapshot, not a live feed. Switching tabs does not si
 | Popup or panel | / | Focus the follow-up box |
 | Follow-up box | Enter or Ctrl+Enter | Send the follow-up |
 | Follow-up box | Shift+Enter | Insert a new line |
-| Popup or panel | Esc | Stop generating |
 | Settings | Ctrl+S | Save changes |
 
 On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard shortcuts** for actual assignments. If a browser shortcut is taken, assign a different one at `chrome://extensions/shortcuts`. Result shortcuts require focus in the popup or panel. If Chrome keeps focus on the page, press F6 to cycle into the panel. Numbers and `/` type normally in the follow-up box. No page-level key listeners are installed.
@@ -71,13 +74,13 @@ On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard sh
 
 ## Development
 
-Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playwright Core, `/usr/bin/chromium` and isolated fixtures. The headed Linux test also uses Xvfb and xdotool; its native menu navigation targets English Chromium 151. No real account or API credentials needed.
+Manifest V3, JavaScript, no build step. The local Markdown lexer is [Marked 18.4.4](https://www.npmjs.com/package/marked/v/18.4.4) (`lib/marked.esm.js` and `LICENSE` vendored as `extension/marked.esm.js` and `extension/marked-LICENSE.txt`). Only the lexer is used; `markdown.js` builds DOM nodes directly. Tests use Node 22, Playwright Core, `/usr/bin/chromium` and isolated fixtures. The headed Linux test also uses Xvfb and xdotool; its native menu navigation targets English Chromium 151. No real account or API credentials needed.
 
 ```sh
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.2.0.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.3.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
