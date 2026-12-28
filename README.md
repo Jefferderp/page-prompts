@@ -4,7 +4,7 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.1.2.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.2/page-prompts-1.1.2.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.1.3.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.1.3/page-prompts-1.1.3.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
 3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
 
@@ -32,7 +32,7 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 
 - **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
 - **YouTube** — click the icon in the actions row under a desktop watch video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
-- **Gmail** — open an email and click the mint-green speech bubble with a sparkle at the start of the toolbar above the message. Check the preview: the subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
+- **Gmail** — open an email and look just after **More** (⋮) in the toolbar above the message. Click the speech bubble with a sparkle. Hover to confirm **Page Prompts**, or press **Alt+P** if the button is missing. Check the preview: the subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
 Choose **Summarize** or another preset and click **Run**. Add, remove, edit or move presets up in Settings. The first is the default; no template syntax is needed. **Run** starts a new conversation. Press Enter to send a follow-up, Shift+Enter for a new line. Copy returns the original model text.
 
@@ -70,7 +70,7 @@ Plain JavaScript, Manifest V3, no runtime dependencies. Tests use Node 22, Playw
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.1.2.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.1.3.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.

@@ -31,6 +31,49 @@ test('Gmail only reads expanded message bodies; toolbar disappears in inbox', as
   await page.waitForSelector('[title="Page Prompts"]',{state:'detached'});
   assert.ok((await extract(page)).error);
 });
+test('Gmail uses frame text for image themes and respects a solid toolbar over them', async () => {
+  const page = await fixture('https://mail.google.com/mail/u/0/#inbox/thread', `
+    <body style="background:white linear-gradient(#232323, #282828);color:#202124">
+    <div role="navigation"><div class="aio" style="color:#eee">Inbox</div></div>
+    <div class="G-atb"><div class="G-Ni"><button>Back</button></div>
+    <div class="G-Ni"><button>Labels</button></div></div>
+    <div role="main" style="background:white"><div class="a3s">Agenda</div></div>`);
+  await embed(page);
+  const button = page.locator('.G-Ni:last-child [title="Page Prompts"]');
+  await button.waitFor();
+  assert.equal(await button.evaluate(el => getComputedStyle(el).color), 'rgb(227, 227, 227)');
+  await page.locator('.G-atb').evaluate(el => el.style.background = 'white');
+  await page.waitForFunction(() => getComputedStyle(document.querySelector('[title="Page Prompts"]')).color === 'rgb(68, 71, 70)');
+});
+test('Gmail keeps Back in place and follows More through toolbar rebuilds', async () => {
+  const page = await fixture('https://mail.google.com/mail/u/0/#inbox/thread', `
+    <style>.G-Ni, [gh=mtb] {display:flex; align-items:center} [role=button] {width:40px;height:40px}</style>
+    <div class="G-atb"><div gh="mtb" role="toolbar">
+      <div class="G-Ni"><div id="back" role="button"></div></div>
+      <div class="G-Ni"><div class="nf" role="button" aria-label="Más" tabindex="0"></div></div>
+      <button id="next">Next</button>
+    </div></div><div role="main"><div class="a3s">Agenda</div></div>`);
+  const back = page.locator('#back');
+  const initial = await back.boundingBox();
+  await embed(page);
+  const button = page.getByRole('button', {name:'Page Prompts'});
+  await button.waitFor();
+  assert.deepEqual(await back.boundingBox(), initial);
+  const check = async () => {
+    const more = await page.locator('.nf').boundingBox();
+    const box = await button.boundingBox();
+    assert.equal(box.y, more.y);
+    assert.equal(box.height, more.height);
+    assert.ok(box.x > more.x + more.width && box.x + box.width <= (await page.locator('#next').boundingBox()).x);
+  };
+  await check();
+  await page.locator('.nf').evaluate(el => el.parentElement.replaceChildren(el.cloneNode(true)));
+  await button.waitFor();
+  await check();
+  await page.locator('.nf').focus();
+  await page.keyboard.press('Tab');
+  assert.ok(await button.evaluate(b => b === document.activeElement && getComputedStyle(b).outlineStyle !== 'none'));
+});
 test('YouTube watch SPA navigation and controls re-render do not duplicate button', async () => {
   const page = await fixture('https://www.youtube.com/', '<ytd-watch-metadata><div id="actions"><div id="top-level-buttons-computed"><button>Share</button></div></div></ytd-watch-metadata>');
   await embed(page);

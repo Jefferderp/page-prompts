@@ -72,34 +72,59 @@ try {
   assert.equal(await options.inputValue('#stop'),' END\n###');
   console.log('PASS options + host permission + parameter validation and persistence');
   const page = await ctx.newPage();
-  await page.route('**/*',route => route.fulfill({contentType:'text/html',body:`<div role="main"><div role="toolbar"><button>Archive</button></div><h2 class="hP">Trip</h2><div class="a3s">Bring boots.</div><div hidden><div class="a3s">Hidden</div></div></div>`}));
+  await page.route('**/*',route => route.fulfill({contentType:'text/html',body:`
+    <style>[role=toolbar],.G-Ni {display:flex;align-items:center} .nf {height:40px;width:40px}</style>
+    <div class="G-atb"><div role="toolbar" gh="mtb">
+      <div class="G-Ni"><button>Back</button><button>Archive</button></div>
+      <div class="G-Ni"><div role="button" class="nf" aria-label="More">⋮</div></div>
+    </div></div>
+    <div role="main"><h2 class="hP">Trip</h2><div class="a3s">Bring boots.</div>
+    <div hidden><div class="a3s">Hidden</div></div></div>`}));
   await page.goto('https://mail.google.com/mail/u/0/#inbox/abc');
   const icon = page.locator('[title="Page Prompts"]');
-  // Gmail can use a charcoal toolbar but still inherit dark body text.
-  for (const background of ['#303134', '#f6f8fc']) {
-    await page.locator('[role=toolbar]').evaluate((row, bg) => {
+  // Change just the toolbar surface, leaving the inherited text color dark.
+  const toolbar = page.locator('[role=toolbar]');
+  await icon.waitFor();
+  for (const [background, ink] of [['#303134','rgb(227, 227, 227)'], ['#f6f8fc','rgb(68, 71, 70)']]) {
+    await toolbar.evaluate((row, bg) => {
       row.style.cssText = `background:${bg};color:#202124`;
     }, background);
+    assert.equal(await icon.evaluate(b => getComputedStyle(b).borderWidth),'0px');
+    await page.waitForFunction(color => getComputedStyle(document.querySelector('[title="Page Prompts"] path')).fill === color, ink);
     for (const hover of [false, true]) {
       if (hover) await icon.hover();
       else await page.mouse.move(0, 0);
-      const ratio = await icon.evaluate(button => {
-        const luminance = color => {
-          const [r, g, b] = color.match(/\d+/g).map(n => n / 255)
+      const transparent = await icon.evaluate(b => getComputedStyle(b).backgroundColor === 'rgba(0, 0, 0, 0)');
+      assert.equal(transparent, !hover);
+      // Measure actual rendered pixels, including any translucent hover layer.
+      // A clipped screenshot can trigger mouseleave in headed Chromium.
+      // Capture the viewport and crop afterwards instead.
+      const box = await icon.boundingBox();
+      const ratio = await page.evaluate(async ({png,box,hover}) => {
+        const image = new Image();
+        image.src = 'data:image/png;base64,' + png;
+        await image.decode();
+        const canvas = document.createElement('canvas');
+        const ctx = canvas.getContext('2d');
+        ctx.drawImage(image,-Math.round(box.x),-Math.round(box.y));
+        const luminance = (x,y) => {
+          const [r,g,b] = Array.from(ctx.getImageData(x,y,1,1).data, n => n / 255)
             .map(c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
           return 0.2126*r + 0.7152*g + 0.0722*b;
         };
-        const fill = getComputedStyle(button.querySelector('path')).fill;
-        const bg = getComputedStyle(button).backgroundColor;
-        const a = luminance(fill);
-        const b = luminance(bg === 'rgba(0, 0, 0, 0)' ? getComputedStyle(button.parentElement).backgroundColor : bg);
-        if (bg.startsWith('rgba(') && bg !== 'rgba(0, 0, 0, 0)') throw new Error('Composite translucent backgrounds before measuring contrast');
-        return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-      });
+        const b = luminance(4,20);
+        if ((b !== luminance(1,1)) !== hover) throw new Error('Unexpected painted hover state');
+        const contrast = [];
+        for (let x=10; x<30; x++) for (let y=10; y<30; y++) {
+          const a = luminance(x,y);
+          contrast.push((Math.max(a,b) + 0.05) / (Math.min(a,b) + 0.05));
+        }
+        return contrast.sort((a,b)=>b-a)[24]; // Require at least 25 legible pixels.
+      }, {png:(await page.screenshot({scale:'css'})).toString('base64'),box,hover});
       assert.ok(ratio >= 4.5, `Gmail ${background} hover=${hover} contrast ${ratio.toFixed(2)}:1`);
+      console.log(`PASS Gmail ${background} hover=${hover} contrast ${ratio.toFixed(2)}:1`);
     }
   }
-  console.log('PASS Gmail icon contrast on dark and light toolbars, resting and hovered');
   await icon.evaluate(button => button.click());
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await icon.click();
