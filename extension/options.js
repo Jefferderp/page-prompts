@@ -6,6 +6,7 @@ const status = $('#status');
 const fields = ['base','api','model','key','mode','activation'];
 const settings = await load();
 for (const field of fields) $('#'+field).value = settings[field];
+$('#autoClose').checked = settings.autoClose !== false;
 
 const controls = [...document.querySelectorAll('#parameters :is(input, select, textarea)')];
 for (const effort of efforts) $('#effort').add(new Option(effort, effort));
@@ -41,11 +42,12 @@ $('#clearParams').onclick = () => {
 $('#parameters').addEventListener('invalid', () => { $('#parameters').open = true; }, true);
 
 function refresh() {
+  $('#popupOptions').hidden = $('#mode').value !== 'popup';
   status.textContent = '';
   const name = list.querySelector('.name')?.value.trim() || 'First preset';
   $('#behavior').textContent = $('#activation').value === 'run'
     ? `“${name}” runs immediately. Activating Page Prompts sends the selected text or page content, including open emails, to your endpoint.`
-    : 'Review the source and choose a preset. Nothing goes to your endpoint until you click Run.';
+    : 'Review the source, then run a preset or send a question. Nothing goes to your endpoint until you submit.';
   $('#chatOnly').hidden = $('#chatOnly').disabled = $('#api').value !== 'chat';
   const custom = controls.some(c => !c.matches(':disabled') && c.value !== '');
   $('#tuning').textContent = custom ? 'Custom' : 'Provider defaults';
@@ -97,6 +99,7 @@ $('form').onsubmit = async event => {
   event.preventDefault();
   const next = Object.fromEntries(fields.map(f => [f, $('#'+f).value.trim()]));
   next.parameters = readParameters();
+  next.autoClose = $('#autoClose').checked;
   next.presets = [...list.children].map(item => ({
     name: item.querySelector('.name').value.trim(), prompt: item.querySelector('.prompt').value.trim()
   }));

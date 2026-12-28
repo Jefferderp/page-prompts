@@ -35,27 +35,55 @@ for (const [value, label, background, surface, accent] of [
   ['amoled','AMOLED','rgb(0, 0, 0)','rgb(0, 0, 0)','rgb(203, 166, 247)']
 ]) {
   test(`Settings applies ${label} immediately and restores it on reload`, async () => {
-    assert.equal(await page.locator(`#theme option[value="${value}"]`).count(),1,`Missing ${label} option`);
-    await page.selectOption('#theme',{label});
+    assert.equal(await page.locator(`#darkTheme option[value="${value}"]`).count(),1,`Missing ${label} option`);
+    await page.selectOption('#theme','dark');
+    await page.selectOption('#darkTheme',{label});
     await page.waitForFunction(theme => document.documentElement.dataset.theme === theme,value);
-    assert.deepEqual(await page.evaluate(() => chrome.storage.local.get('theme')),{theme:value});
+    assert.deepEqual(await page.evaluate(() => chrome.storage.local.get(['theme','darkTheme'])),{theme:'dark',darkTheme:value});
     const expected = {scheme:'dark',background,surface,text:'rgb(205, 214, 244)',accent,primary:'rgb(203, 166, 247)'};
     assert.deepEqual(await colors(),expected);
     await page.reload();
     await page.locator('#theme:enabled').waitFor();
-    assert.equal(await page.inputValue('#theme'),value);
+    assert.equal(await page.inputValue('#theme'),'dark');
+    assert.equal(await page.inputValue('#darkTheme'),value);
     assert.deepEqual(await colors(),expected);
   });
 }
 
 test('Dark and Light override the system while Auto tracks it', async () => {
+  await page.selectOption('#darkTheme','dark');
   const mocha = 'rgb(30, 30, 46)', latte = 'rgb(239, 241, 245)';
   for (const [value, system, expected] of [['dark','light',mocha],['light','dark',latte],['auto','dark',mocha]]) {
     await page.emulateMedia({colorScheme:system});
     await page.selectOption('#theme',value);
-    await page.waitForFunction(theme => document.documentElement.dataset.theme === theme,value);
+    await page.waitForFunction(theme => getComputedStyle(document.body).backgroundColor === theme,expected);
     assert.equal((await colors()).background,expected);
   }
   await page.emulateMedia({colorScheme:'light'});
-  assert.equal((await colors()).background,latte);
+  await page.waitForFunction(bg => getComputedStyle(document.body).backgroundColor === bg,latte);
+});
+
+test('Auto and Match without a source follow system and both primaries', async () => {
+  await page.selectOption('#lightTheme','white');
+  await page.selectOption('#darkTheme','amoled');
+  for (const mode of ['auto','match']) {
+    await page.selectOption('#theme',mode);
+    for (const [system,theme] of [['dark','amoled'],['light','white']]) {
+      await page.emulateMedia({colorScheme:system});
+      await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme);
+      assert.equal((await colors()).background,system==='dark'?'rgb(0, 0, 0)':'rgb(255, 255, 255)');
+    }
+  }
+});
+
+test('v1.5 dark palettes become the dark primary even after changing modes', async () => {
+  await page.evaluate(async()=>{await chrome.storage.local.clear(); await chrome.storage.local.set({theme:'dusk'})});
+  await page.reload();
+  await page.locator('#theme:enabled').waitFor();
+  assert.equal(await page.inputValue('#theme'),'dark');
+  assert.equal(await page.inputValue('#darkTheme'),'dusk');
+  await page.selectOption('#theme','match');
+  await page.reload();
+  await page.locator('#theme:enabled').waitFor();
+  assert.equal(await page.inputValue('#darkTheme'),'dusk');
 });

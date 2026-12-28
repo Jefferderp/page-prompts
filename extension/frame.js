@@ -11,5 +11,5 @@ export async function mount(tabId) {
   const handle = document.createElement('div');
   handle.id = 'resize';
   document.body.append(handle);
-  return () => send('ready');
+  return {ready:() => send('ready'), configure:settings => send({autoClose:settings.autoClose !== false})};
 }

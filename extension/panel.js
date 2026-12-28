@@ -6,27 +6,37 @@ const $ = id => document.getElementById(id);
 const limit = 120000;
 const floating = window !== window.top;
 const tab = await chrome.tabs.getCurrent();
-let signalReady;
+let overlay;
 // panel.html is frameable. Initialize only in a genuine side panel or in the
 // frame created by our isolated script for this specific document.
 if (floating) {
   const {mount} = await import('./frame.js');
-  signalReady = tab && location.hash && await mount(tab.id);
-  if (!signalReady) throw new Error('Inactive frame');
+  overlay = tab && location.hash && await mount(tab.id);
+  if (!overlay) throw new Error('Inactive frame');
 } else if (tab) throw new Error('Not a side panel');
-await import('./theme.js');
+const {setSource} = await import('./theme.js');
 document.body.hidden = false;
 let settings = await load();
 let source, pending, revision = 0, history = [];
 const target = floating ? `tab:${tab.id}` : (await chrome.windows.getCurrent()).id;
 
 function state() {
-  $('run').disabled = !!pending || !source || !settings.model;
-  const repeat = history.length && $('preset').selectedIndex === lastPreset;
-  $('run').textContent = pending ? 'Running…' : repeat ? 'Run again' : 'Run';
+  const first = !history.length;
+  const custom = !!$('question').value.trim();
+  const ready = !pending && !!source && !!settings.model;
   $('stop').hidden = !pending;
-  $('follow').hidden = !!pending || !history.length;
-  $('preset').disabled = !!pending;
+  $('follow').hidden = !ready;
+  $('target').hidden = !first || !!pending;
+  $('keyHint').hidden = !ready || !first || custom;
+  $('preset').hidden = !first || custom;
+  $('preset').disabled = !ready || !first || custom;
+  $('run').hidden = !first;
+  $('run').disabled = !ready || !first;
+  $('run').textContent = custom ? 'Send' : 'Run';
+  $('send').hidden = first;
+  $('send').disabled = !ready || first;
+  $('question').placeholder = first ? 'Type a question or use a preset…' : 'Ask a follow-up…';
+  $('question').setAttribute('aria-label',first ? 'Question' : 'Follow-up');
 }
 
 function configure() {
@@ -57,13 +67,15 @@ async function readSource(tabId, selection, current, documentId) {
 
 async function capture({tabId, selection, url, run, documentId}) {
   const current = ++revision;
+  setSource(tabId,documentId);
   source = null;
   reset();
   $('preset').selectedIndex = 0;
   $('title').textContent = 'Reading page…';
   $('kind').textContent = 'Source';
   $('preview').open = false;
-  $('preview').hidden = true;
+  $('preview').inert = true;
+  $('title').title = $('count').textContent = '';
   $('text').textContent = $('warning').textContent = '';
   window.scrollTo(0,0);
   let result;
@@ -85,7 +97,8 @@ async function capture({tabId, selection, url, run, documentId}) {
   $('kind').textContent = source.kind;
   $('title').textContent = source.title;
   $('text').textContent = source.text;
-  $('preview').hidden = false;
+  $('preview').inert = false;
+  $('title').title = source.title;
   $('count').textContent = `Preview · ${source.text.length.toLocaleString()} characters`;
   $('warning').textContent = [result.warning, result.text.length > limit && 'Long source: using only the first 120,000 characters.'].filter(Boolean).join(' ');
   state();
@@ -95,15 +108,14 @@ async function capture({tabId, selection, url, run, documentId}) {
   } else $('preset').focus({preventScroll:true});
 }
 
-let lastPreset;
-async function send(question) {
+async function send(question = '') {
   if (!source || pending || !settings.model) return;
+  const first = !history.length;
+  if (!first && !question) return;
+  if (first) $('answers').replaceChildren();
   const preset = settings.presets[$('preset').selectedIndex];
-  if (!question) {
-    lastPreset = $('preset').selectedIndex;
-    reset();
-  }
-  const messages = question ? [...history, {role:'user',content:question}] : conversation(preset.prompt, source);
+  const messages = first ? conversation(question || preset.prompt, source)
+    : [...history, {role:'user',content:question}];
   const controller = pending = new AbortController();
   state();
   $('notice').textContent = '';
@@ -111,7 +123,8 @@ async function send(question) {
   const heading = document.createElement('div');
   heading.className = 'row';
   const name = document.createElement('span');
-  name.textContent = question || preset.name;
+  name.textContent = question || settings.model;
+  name.title = $('target').textContent;
   const copy = document.createElement('button');
   copy.textContent = 'Copy';
   copy.hidden = true;
@@ -166,13 +179,12 @@ async function send(question) {
 }
 
 $('settings').onclick = () => chrome.runtime.openOptionsPage();
-$('preset').onchange = state;
-$('run').onclick = () => send();
+$('question').oninput = state;
 $('stop').onclick = () => pending?.abort();
 $('follow').onsubmit = event => {
   event.preventDefault();
   const question = $('question').value.trim();
-  if (question && history.length) send(question);
+  if (!$('follow').hidden) send(question);
 };
 document.addEventListener('keydown', event => {
   if (event.defaultPrevented || event.isComposing || event.keyCode === 229 || event.altKey) return;
@@ -182,7 +194,7 @@ document.addEventListener('keydown', event => {
     if (event.key !== 'Enter') return;
     event.preventDefault();
     if (!event.repeat) $('follow').requestSubmit();
-  } else if (event.key === 'Enter' && modified) {
+  } else if (event.key === 'Enter' && modified && !$('run').disabled) {
     event.preventDefault();
     if (!event.repeat) $('run').click();
   } else if (!modified && event.key === '/' && !$('follow').hidden) {
@@ -217,8 +229,9 @@ chrome.storage.onChanged.addListener((changes, area) => {
     reset();
     configure();
     if (floating && settings.mode === 'sidebar') $('close').click();
+    else overlay?.configure(settings);
     if (!floating && settings.mode === 'popup') window.close();
   }
 });
-if (floating && !await signalReady()) throw new Error('Inactive frame');
+if (overlay && (!await overlay.configure(settings) || !await overlay.ready())) throw new Error('Inactive frame');
 await launch();

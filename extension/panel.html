@@ -2,18 +2,26 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page Prompts</title><link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="frame.css"><script type="module" src="panel.js"></script></head>
 <body hidden class="panel"><main>
-<header class="row"><img src="icon32.png" width="24" alt=""><h1>Page Prompts</h1><button id="settings">Settings</button><button id="close" aria-label="Close Page Prompts" title="Close Page Prompts" hidden><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M4 4l10 10M14 4 4 14"/></svg></button></header>
+<header class="row"><img src="icon32.png" width="22" alt=""><h1>Page Prompts</h1><button id="settings">Settings</button><button id="close" aria-label="Close Page Prompts" title="Close Page Prompts" hidden><svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path stroke="currentColor" stroke-width="1.7" stroke-linecap="round" d="M4 4l10 10M14 4 4 14"/></svg></button></header>
 <section>
-<div class="row"><span id="kind">Source</span><button id="refresh" title="Replace this source and clear the conversation">Use current tab</button></div>
-<h2 id="title">Right-click a page or selection to begin.</h2>
-<details id="preview" hidden><summary id="count"></summary><div id="text" dir="auto"></div></details>
+<details id="preview" inert>
+<summary title="Preview source"><span id="kind">Source</span><span id="title" dir="auto">Right-click a page or selection to begin.</span></summary>
+<div id="count"></div><div id="text" dir="auto"></div>
+</details>
+<button id="refresh" aria-label="Use current tab" title="Use current tab · Replace source and clear conversation"><svg width="17" height="17" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M20 5v6h-6M20 11a8 8 0 1 0-2 6"/></svg></button>
 <p id="warning" class="hint error"></p>
 </section>
-<div class="row actions"><select aria-label="Prompt preset" title="Select preset (1–9)" id="preset"></select><button id="run" class="primary" title="Run (Ctrl/⌘ + Enter)" aria-keyshortcuts="Control+Enter Meta+Enter" disabled>Run</button></div>
-<div id="target" class="hint"></div>
-<div id="keyHint" class="hint">F6 cycles focus · 1–9 selects · Ctrl/⌘ + Enter runs</div>
 <div id="answers"></div>
 <div id="notice" class="error" role="status"></div>
 <button hidden id="stop"><svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12" fill="currentColor"><rect width="12" height="12" rx="2"/></svg>Stop generating</button>
-<form hidden id="follow"><textarea id="question" aria-label="Follow-up" rows="2" placeholder="Ask a follow-up…" required></textarea><button class="primary">Send</button></form>
+<footer>
+<div id="target" class="hint"></div>
+<form hidden id="follow">
+<textarea id="question" aria-label="Question" rows="1" placeholder="Ask about this source…"></textarea>
+<select aria-label="Prompt preset" title="Select preset (1–9)" id="preset"></select>
+<button type="submit" id="run" class="primary" title="Run (Ctrl/⌘ + Enter)" aria-keyshortcuts="Control+Enter Meta+Enter">Run</button>
+<button type="submit" id="send" class="primary" hidden>Send</button>
+</form>
+<div id="keyHint" class="hint" hidden>F6 cycles focus · 1–9 selects · Ctrl/⌘ + Enter runs</div>
+</footer>
 </main></body></html>

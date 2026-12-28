@@ -174,7 +174,10 @@ try {
   assert.equal(ctx.pages().length,tabCount,'no new tab');
   const bounds = async frame => (await frame.frameElement()).boundingBox();
   const firstPopup = await bounds(popup);
-  assert.equal(firstPopup.width,780);
+  const width = await page.evaluate(()=>innerWidth);
+  assert.equal(firstPopup.width,Math.min(780,Math.max(400,Math.floor(width/3)-24)));
+  assert.equal(firstPopup.x + firstPopup.width, width-16);
+  assert.ok(firstPopup.x + firstPopup.width/2 > width*2/3);
   assert.equal(firstPopup.height,await page.evaluate(()=>innerHeight-32),'height capped to viewport');
   await popup.waitForFunction(()=>document.querySelector('.output')?.textContent==='First answer');
   await page.keyboard.press('Escape');
@@ -192,6 +195,15 @@ try {
   assert.ok(await popup.evaluate(`(${checkStop})(document)`),'lower-right stop chip in popup');
   await popup.waitForSelector('#follow:visible');
   assert.equal(requests.length,1,'exactly one automatic request');
+  assert.equal(await popup.isVisible('#preset'),false);
+  assert.equal(await popup.isVisible('#run'),false);
+  assert.equal(await popup.isVisible('#question'),true);
+  assert.ok((await popup.locator('section').boundingBox()).height <= 50);
+  await popup.click('#preview summary');
+  assert.equal(await popup.innerText('#text'),'Bring boots.');
+  await popup.click('#preview summary');
+  await popup.press('#preview summary','Control+Enter');
+  assert.equal(await popup.isVisible('#stop'),false);
   const panel = fn => popup ? popup.evaluate(`(${fn})(document)`) :
     options.evaluate(`(${fn})(chrome.extension.getViews().find(v => v.location.pathname==='/panel.html')?.document)`);
   const waitPanel = async fn => {
@@ -229,7 +241,10 @@ try {
   assert.deepEqual(requests[1].body.messages.slice(-2),[{role:'assistant',content:'First answer **complete**'},{role:'user',content:'What else?'}]);
   assert.equal(requests[1].body.top_p,0.85);
   stream = {};
-  await panel(d => d.querySelector('#run').click());
+  assert.ok(!await popup.isVisible('#run') && !await popup.isVisible('#preset'));
+  await popup.click('#refresh');
+  await popup.waitForSelector('#preset:visible');
+  await popup.click('#run');
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
   await page.emulateMedia({colorScheme:'light'});
   await expectTheme(popup,mocha);
@@ -243,10 +258,25 @@ try {
   await expectTheme(popup,mocha);
   await page.emulateMedia({colorScheme:'light'});
   await expectTheme(popup,latte);
+  await options.selectOption('#theme','dark');
   for (const [name,bg] of [['dusk','rgb(24, 24, 37)'],['amoled','rgb(0, 0, 0)']]) {
-    await options.selectOption('#theme',name);
+    await options.selectOption('#darkTheme',name);
     await expectTheme(popup,bg);
   }
+  await options.selectOption('#lightTheme','white');
+  await options.selectOption('#theme','match');
+  await page.evaluate(()=>document.body.style.background='#fff');
+  await expectTheme(popup,'rgb(255, 255, 255)');
+  await page.evaluate(()=>document.body.style.background='#121212');
+  await expectTheme(popup,'rgb(0, 0, 0)');
+  await page.evaluate(()=>{
+    const sheet = document.body.appendChild(document.createElement('div'));
+    sheet.style.cssText='position:fixed;inset:0;background:white';
+  });
+  await expectTheme(popup,'rgb(255, 255, 255)');
+  await options.selectOption('#darkTheme','dark');
+  await options.selectOption('#lightTheme','light');
+  await expectTheme(popup,latte);
   assert.ok(await panel(checkStop),'theme switch keeps the stream running');
   console.log('PASS Auto follows the system, explicit themes persist and update mid-stream');
   stream.push(markdown[1]);
@@ -303,7 +333,10 @@ try {
   assert.equal(requests.length,4);
   assert.match(requests.at(-1).body.input[0].content,/^Summarize/);
   assert.match(requests.at(-1).body.input[1].content,/Test transcript/);
-  await panel(d => {d.querySelector('#preset').selectedIndex=1; d.querySelector('#run').click()});
+  await popup.click('#refresh');
+  await popup.waitForSelector('#preset:visible');
+  await popup.selectOption('#preset',{index:1});
+  await popup.click('#run');
   await waitPanel(d => !d.querySelector('#follow').hidden);
   const last = requests.at(-1);
   assert.equal(last.path,'/v1/responses');
@@ -340,6 +373,11 @@ try {
   assert.match(requests.at(-1).body.input[1].content,/The ducks have arrived/);
   assert.equal(requests.length,6);
   await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(30, 30, 46)');
+  await options.selectOption('#theme','match');
+  await page.evaluate(()=>document.body.style.background='#121212');
+  await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(30, 30, 46)');
+  await page.evaluate(()=>document.body.style.background='#fff');
+  await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(239, 241, 245)');
   await options.selectOption('#theme','light');
   await waitPanel(d=>d.defaultView.getComputedStyle(d.body).backgroundColor==='rgb(239, 241, 245)');
   assert.ok(await panel(d=>!!d.querySelector('.output')),'changing themes keeps the side panel answer');
@@ -393,7 +431,7 @@ try {
   assert.match(requests.at(-1).body.input[0].content,/Make an outline/);
   await panel(d=>d.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:'/',shiftKey:true,bubbles:true})));
   assert.equal(await panel(d=>d.activeElement.id),'question');
-  await panel(d=>d.querySelector('#preset').focus());
+  await panel(d=>d.querySelector('#settings').focus());
   keys('slash','1','shift+Return','2');
   await waitPanel(d=>d.querySelector('#question').value==='1\n2');
   assert.equal(await panel(d=>d.querySelector('#preset').selectedIndex),1);
@@ -453,15 +491,17 @@ try {
   await page.goto('https://article.test/news');
   const parentHeight = await page.evaluate(async () => Math.min(1200, screen.availHeight));
   await options.evaluate(async height => chrome.windows.update((await chrome.windows.getCurrent()).id, {height}), parentHeight);
+  await page.waitForFunction(()=>document.hasFocus());
   keys('alt+p');
   const floating = await frameIn(page);
-  await floating.waitForSelector('#follow:visible');
+  await floating.waitForSelector('#send:visible');
   const initial = await bounds(floating);
+  assert.ok(initial.x>=await page.evaluate(()=>innerWidth*2/3-16));
   assert.equal(initial.height,Math.min(await page.evaluate(()=>innerHeight-32),1080));
   assert.equal((await popups()).length,0);
   assert.equal(requests.length,before+2);
   assert.match(requests.at(-1).body.messages[1].content,/The ducks have arrived/);
-  assert.equal(await floating.innerText('#run'),'Run again');
+  assert.ok(!await floating.isVisible('#run'));
   const drag = async (locator,dx,dy) => {
     const box = await locator.boundingBox();
     const x = box.x+box.width/2, y = box.y+box.height/2;
@@ -477,14 +517,19 @@ try {
   await drag(floating.locator('#resize'),-110,-140);
   const resized = await bounds(floating);
   assert.equal(resized.height,moved.height-140);
-  assert.equal(resized.width,moved.width-110);
+  assert.equal(resized.width,Math.max(320,moved.width-110));
   await floating.click('#refresh');
-  await floating.waitForSelector('#preview:visible');
+  await floating.waitForSelector('#preset:visible');
+  assert.ok(await floating.evaluate(()=>{
+    const form = document.querySelector('#follow');
+    return ['preset','run','question'].every(id=>form.contains(document.getElementById(id))) &&
+      innerHeight-form.getBoundingClientRect().bottom < 40 && document.documentElement.scrollWidth<=innerWidth;
+  }),'first-turn preset and text share the bottom composer at minimum width');
   assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
   assert.equal(requests.length,before+2,'manual preview must not replay a launch');
   await page.evaluate(()=>getSelection().selectAllChildren(document.querySelector('article')));
   keys('alt+p');
-  await floating.waitForSelector('#follow:visible');
+  await floating.waitForSelector('#send:visible');
   assert.equal(await floating.textContent('#kind'),'Selection');
   assert.deepEqual(await bounds(floating),resized);
   assert.equal(requests.length,before+3);
@@ -502,13 +547,49 @@ try {
   const detached = other.waitForEvent('framedetached',f=>f===another);
   await another.click('#close');
   await detached;
+  assert.equal(await options.isChecked('#autoClose'),true);
+  // Exercise each same-document navigation independently, including insecure HTTP.
+  await options.selectOption('#activation','preview');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await other.bringToFront();
+  for (const change of [()=>location.hash='next',()=>history.pushState({},'', '?view=2#next'),()=>history.replaceState({},'', '/read?view=2#next')]) {
+    keys('alt+p');
+    const frame = await frameIn(other);
+    await frame.waitForSelector('#preset:visible');
+    await other.evaluate(()=>history.replaceState({foo:1},'',location.href));
+    await delay(120);
+    assert.equal(frame.isDetached(),false);
+    const closed = other.waitForEvent('framedetached',f=>f===frame);
+    await other.evaluate(change);
+    await closed;
+  }
+  await options.uncheck('#autoClose');
+  await options.click('#save');
+  await options.locator('#status').getByText('Saved').waitFor();
+  await options.reload();
+  await options.locator('.name').first().waitFor();
+  assert.equal(await options.isChecked('#autoClose'),false);
+  await other.bringToFront();
+  keys('alt+p');
+  const kept = await frameIn(other);
+  await kept.waitForSelector('#preset:visible');
+  await other.evaluate(()=>{location.hash='kept';history.pushState({},'', '?test=1'); history.back()});
+  await delay(500);
+  assert.equal(await kept.textContent('#text'),'Other article');
+  await kept.fill('#question','Which article?');
+  await kept.press('#question','Enter');
+  await kept.waitForSelector('#send:visible');
+  assert.match(requests.at(-1).body.messages[0].content,/^Which article/);
+  assert.match(requests.at(-1).body.messages[1].content,/Other article/);
+  console.log('PASS auto-close defaults on, ignores same URL, detects hash, params, path and respects opt-out');
   await other.close();
   await page.bringToFront();
-  assert.equal(await floating.innerText('#run'),'Run again');
+  assert.equal(await floating.textContent('#text'),'The ducks have arrived.');
   await page.reload();
   await delay(250);
   assert.equal(page.frames().length,1);
-  assert.equal(requests.length,before+4,'reload does not replay the prompt');
+  assert.equal(requests.length,before+5,'reload does not replay the prompt');
   console.log('PASS tab isolation, close, navigation and no replay');
   assert.deepEqual(errors,[]);
 } finally {

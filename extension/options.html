@@ -5,14 +5,25 @@
 <body class="options"><main>
 <header class="row"><img src="icon48.png" width="36" alt=""><h1>Page Prompts</h1><span class="muted">Settings</span></header>
 <section class="appearance">
-<div><h2><label for="theme">Theme</label></h2><p class="muted" id="themeStatus" role="status">Saves immediately</p></div>
+<div class="row"><div><h2><label for="theme">Theme</label></h2><p class="muted" id="themeStatus" role="status">Saves immediately</p></div>
 <select id="theme" aria-describedby="themeStatus" disabled>
 <option value="auto">Auto (system)</option>
-<option value="dark">Dark (Catppuccin Mocha)</option>
+<option value="match">Match (page)</option>
+<option value="light">Light</option>
+<option value="dark">Dark</option>
+</select></div>
+<div class="pair">
+<label>Primary light theme<select id="lightTheme" disabled>
+<option value="light">Catppuccin Latte</option>
+<option value="white">Pure White</option>
+</select></label>
+<label>Primary dark theme<select id="darkTheme" disabled>
+<option value="dark">Catppuccin Mocha</option>
 <option value="dusk">Mocha Dusk</option>
 <option value="amoled">AMOLED</option>
-<option value="light">Light (Catppuccin Latte)</option>
-</select>
+</select></label>
+</div>
+<p class="hint">Match uses the source page’s background. Settings follows your system in this mode.</p>
 </section>
 <form autocomplete="off">
 <section>
@@ -21,7 +32,10 @@
 <label>Display<select id="mode"><option value="popup">In-tab popup</option><option value="sidebar">Side panel</option></select></label>
 <label>Action<select id="activation"><option value="run">Run first preset</option><option value="preview">Preview first</option></select></label>
 </div>
-<p class="hint">You can drag and resize the popup within the source tab. It opens there instead of in a separate window.</p>
+<div id="popupOptions">
+<label><input type="checkbox" id="autoClose" checked> Close popup when the tab URL changes</label>
+<p class="hint">Includes anchors and query parameters. A full page load always removes the popup.</p>
+</div>
 <p class="hint" id="behavior"></p>
 </section>
 <section>
@@ -71,10 +85,10 @@
 <button id="remap" type="button">Edit in Chrome</button>
 <p class="hint">These shortcuts work in the popup and side panel.</p>
 <dl>
-<dt>Select preset</dt><dd>1–9</dd>
-<dt>Run preset outside the text box</dt><dd>Ctrl/⌘ + Enter</dd>
-<dt>Focus follow-up</dt><dd>/</dd>
-<dt>Send follow-up</dt><dd>Enter</dd>
+<dt>Select preset in preview</dt><dd>1–9</dd>
+<dt>Run preset in preview</dt><dd>Ctrl/⌘ + Enter</dd>
+<dt>Focus composer</dt><dd>/</dd>
+<dt>Submit composer</dt><dd>Enter</dd>
 <dt>New line</dt><dd>Shift + Enter</dd>
 <dt>Save settings</dt><dd>Ctrl/⌘ + S</dd>
 </dl></details></section></main>

@@ -25,15 +25,23 @@
     box-shadow:0 0 0 1px #8885,0 8px 24px #0002,0 20px 75px #0004!important;}
     :host::backdrop {background:transparent!important;pointer-events:none!important}`);
   root.adoptedStyleSheets = [style];
-  let width = 780, height = 1080, x, y;
+  let width, height = 1080, x, y;
   const clamp = (v,min,max) => Math.min(max,Math.max(v,min));
   function layout() {
-    const w = Math.min(width,Math.max(1,innerWidth-32));
+    const initial = clamp(Math.floor(innerWidth/3)-24,400,780);
+    const w = Math.min(width ?? initial,Math.max(1,innerWidth-32));
     const h = Math.min(height,Math.max(1,innerHeight-32));
-    const left = clamp(x ?? Math.round((innerWidth-w)/2), 16, innerWidth-w-16);
+    const left = clamp(x ?? innerWidth-w-16, 16, innerWidth-w-16);
     const top = clamp(y ?? Math.round((innerHeight-h)/2), 16, innerHeight-h-16);
     const css = style.cssRules[0].style;
     for (const [key,value] of Object.entries({left,top,width:w,height:h})) css.setProperty(key,`${value}px`,'important');
+  }
+  let autoClose, url = location.href;
+  function checkUrl() {
+    // Defer navigation during mount until the frame supplies the preference.
+    if (autoClose === undefined) return;
+    if (autoClose && location.href !== url) destroy();
+    url = location.href;
   }
   function onMessage(message,sender,respond) {
     // tabs.sendMessage omits sender.frameId here. Match our extension and
@@ -41,6 +49,10 @@
     if (sender.id !== chrome.runtime.id || sender.url !== frame.src) return;
     if (message === 'authorize') {
       respond(true);
+    } else if (typeof message?.autoClose === 'boolean') {
+      autoClose = message.autoClose;
+      respond(true);
+      checkUrl();
     } else if (message === 'ready') {
       const css = style.cssRules[0].style;
       css.setProperty('visibility','visible','important');
@@ -56,6 +68,9 @@
     clearTimeout(mountTimeout);
     chrome.runtime.onMessage.removeListener(onMessage);
     removeEventListener('resize',layout);
+    window.navigation?.removeEventListener('currententrychange',checkUrl);
+    removeEventListener('popstate',checkUrl);
+    removeEventListener('hashchange',checkUrl);
     if (globalThis.pagePromptsOverlay?.host === host) delete globalThis.pagePromptsOverlay;
     host.remove();
   }
@@ -66,7 +81,7 @@
     grip.title = resize ? 'Resize Page Prompts' : 'Drag to move';
     grip.style.cssText = 'position:absolute;touch-action:none;user-select:none;' + (resize
       ? 'bottom:0;right:0;width:20px;height:20px;cursor:nwse-resize'
-      : 'top:0;left:0;right:168px;height:52px;cursor:grab');
+      : 'top:0;left:0;right:148px;height:44px;cursor:grab');
     root.append(grip);
     grip.onpointerdown = event => {
       if (!event.isTrusted || !event.isPrimary || event.button !== 0) return;
@@ -98,6 +113,10 @@
   globalThis.pagePromptsOverlay = {host,token,destroy};
   chrome.runtime.onMessage.addListener(onMessage);
   addEventListener('resize',layout);
+  // Includes pushState and replaceState without patching the page's History API.
+  window.navigation?.addEventListener('currententrychange',checkUrl);
+  addEventListener('popstate',checkUrl);
+  addEventListener('hashchange',checkUrl);
   layout();
   document.documentElement.append(host);
   host.showPopover();
