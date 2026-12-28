@@ -1,6 +1,8 @@
 // Runs only on activation, in the top document's isolated world. Keep the
 // extension frame in a closed shadow root, outside the site's CSS and capture.
 (() => {
+  let mountButton = globalThis.mountPagePromptsButton;
+  delete globalThis.mountPagePromptsButton;
   const existing = globalThis.pagePromptsOverlay;
   if (existing?.host.isConnected) {
     if (!existing.host.matches(':popover-open')) existing.host.showPopover();
@@ -11,6 +13,7 @@
   // getRandomValues also works on HTTP pages.
   const token = crypto.getRandomValues(new Uint32Array(4)).join('-');
   const host = document.createElement('div');
+  const lifetime = new AbortController();
   host.popover = 'manual';
   const root = host.attachShadow({mode:'closed'});
   const frame = document.createElement('iframe');
@@ -86,6 +89,8 @@
       const css = style.cssRules[0].style;
       css.setProperty('visibility','visible','important');
       css.setProperty('pointer-events','auto','important');
+      mountButton?.(lifetime.signal);
+      mountButton = undefined;
       clearTimeout(mountTimeout);
       respond(true);
     } else if (message === 'close') {
@@ -94,14 +99,17 @@
     }
   }
   function destroy() {
+    if (lifetime.signal.aborted) return;
+    lifetime.abort();
+    removal.disconnect();
     clearTimeout(mountTimeout);
-    chrome.runtime.onMessage.removeListener(onMessage);
     removeEventListener('resize',layout);
     window.navigation?.removeEventListener('currententrychange',checkUrl);
     removeEventListener('popstate',checkUrl);
     removeEventListener('hashchange',checkUrl);
     if (globalThis.pagePromptsOverlay?.host === host) delete globalThis.pagePromptsOverlay;
     host.remove();
+    if (chrome.runtime?.id) chrome.runtime.onMessage.removeListener(onMessage);
   }
   // Capture in the outer document: Chrome can drop pointer events as a
   // cross-origin frame moves under the pointer. Leave the buttons uncovered.
@@ -143,6 +151,16 @@
     };
   }
   const mountTimeout = setTimeout(destroy,5000);
+  // Don't strand a toolbar button if a site removes or dismisses the popup.
+  const removal = new MutationObserver(() => {
+    if (!host.isConnected || !host.matches(':popover-open')) destroy();
+  });
+  removal.observe(document,{childList:true});
+  removal.observe(document.documentElement,{childList:true});
+  host.addEventListener('toggle',() => {
+    if (!host.matches(':popover-open')) destroy();
+  },{signal:lifetime.signal});
+  addEventListener('pagehide',destroy,{signal:lifetime.signal});
   globalThis.pagePromptsOverlay = {host,token,destroy,resetOpacity};
   chrome.runtime.onMessage.addListener(onMessage);
   addEventListener('resize',layout);

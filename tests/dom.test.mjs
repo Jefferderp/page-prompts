@@ -13,7 +13,10 @@ async function fixture(url,html) {
   return page;
 }
 const extract = page => page.evaluate(readFileSync('extension/source.js','utf8'));
-const embed = page => page.addScriptTag({path:'extension/embed.js'});
+async function embed(page) {
+  await page.addScriptTag({path:'extension/embed.js'});
+  await page.evaluate(() => globalThis.mountPagePromptsButton(new AbortController().signal));
+}
 test('reads article without sidebar, controls or invisible text; selection wins', async () => {
   const page = await fixture('https://example.org/', '<nav>Ad</nav><article><p>Article contents</p><div hidden>private</div><button>share</button><aside>sidebar</aside></article>');
   assert.equal((await extract(page)).text, 'Article contents');

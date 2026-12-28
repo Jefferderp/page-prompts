@@ -114,9 +114,22 @@ try {
     <div hidden><div class="a3s">Hidden</div></div></div>`}));
   await page.goto('https://mail.google.com/mail/u/0/#inbox/abc');
   const icon = page.locator('[title="Page Prompts"]');
+  await delay(400);
+  assert.equal(await icon.count(),0);
+  const tabCount = ctx.pages().length;
+  keys('alt+p');
   // Change just the toolbar surface, leaving the inherited text color dark.
   const toolbar = page.locator('[role=toolbar]');
   await icon.waitFor();
+  const popups = () => worker.evaluate(() => chrome.windows.getAll({windowTypes:['popup']}));
+  const frameIn = async tab => {
+    const isPopup = frame => frame.url().startsWith(root+'/panel.html#');
+    return tab.frames().find(isPopup) || tab.waitForEvent('framenavigated',isPopup);
+  };
+  const first = await frameIn(page);
+  await first.waitForSelector('#send:visible');
+  assert.equal(requests.length,1);
+  requests.length = 0; // test the site button rerun separately
   for (const [background, ink] of [['#303134','rgb(227, 227, 227)'], ['#f6f8fc','rgb(68, 71, 70)']]) {
     await toolbar.evaluate((row, bg) => {
       row.style.cssText = `background:${bg};color:#202124`;
@@ -161,15 +174,10 @@ try {
   assert.equal((await worker.evaluate(() => chrome.runtime.getContexts({contextTypes:['SIDE_PANEL']}))).length,0);
   await delay(200);
   assert.equal(requests.length,0);
-  const popups = () => worker.evaluate(() => chrome.windows.getAll({windowTypes:['popup']}));
   assert.equal((await popups()).length,0);
-  const frameIn = async tab => {
-    const isPopup = frame => frame.url().startsWith(root+'/panel.html#');
-    return tab.frames().find(isPopup) || tab.waitForEvent('framenavigated',isPopup);
-  };
-  const tabCount = ctx.pages().length;
   await icon.click();
   let popup = await frameIn(page);
+  assert.equal(popup,first);
   assert.equal((await popups()).length,0,'no OS popup');
   assert.equal(ctx.pages().length,tabCount,'no new tab');
   const bounds = async frame => (await frame.frameElement()).boundingBox();
@@ -368,8 +376,9 @@ try {
   await page.route('https://www.youtube.com/**',route => route.fulfill({contentType:'text/html',body:`<ytd-watch-flexy video-id="q123"><ytd-watch-metadata><h1>Solar panels</h1><div id="actions"><div id="top-level-buttons-computed"><button>Share</button></div></div></ytd-watch-metadata><ytd-transcript-segment-renderer><span class="segment-text">Test transcript</span></ytd-transcript-segment-renderer></ytd-watch-flexy>`}));
   await page.goto('https://www.youtube.com/watch?v=q123');
   stream = {};
-  await icon.click();
+  keys('alt+p');
   popup = await frameIn(page);
+  await icon.waitFor();
   await waitPanel(d => d.querySelector('#text')?.textContent==='Test transcript');
   await waitPanel(d=>d.querySelector('.output h2')?.textContent==='Findings');
   stream.push(markdown.slice(1).join(''));
@@ -418,6 +427,7 @@ try {
   await options.click('#save');
   await options.locator('#status').getByText('Saved').waitFor();
   if (!popup.isDetached()) await page.waitForEvent('framedetached',f=>f===popup);
+  await icon.waitFor({state:'detached'});
   popup = null;
   await page.bringToFront();
   await page.route('https://article.test/**',route=>route.fulfill({contentType:'text/html',body:'<article>The ducks have arrived.</article><aside>Ads</aside>'}));
@@ -531,8 +541,11 @@ try {
   await options.locator('#status').getByText('Saved').waitFor();
   await page.bringToFront();
   await page.goto('https://mail.google.com/mail/u/0/#inbox/def');
-  await icon.click();
+  const mailHTML = await page.content();
+  keys('alt+p');
   await waitPanel(d => d.querySelector('#kind').textContent==='Email' && !d.querySelector('#send').hidden && !d.querySelector('#follow').hidden);
+  assert.equal(await page.content(),mailHTML);
+  assert.equal(await icon.count(),0);
   assert.equal(requests.length,before+1);
   assert.match(requests.at(-1).body.messages[0].content,/^Make an outline/);
   await page.locator('.a3s').first().evaluate(el=>el.remove());

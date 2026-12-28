@@ -1,5 +1,7 @@
-(() => {
-  const mail = location.hostname === 'mail.google.com';
+// Loaded in the isolated world immediately before overlay.js on supported sites.
+globalThis.mountPagePromptsButton = signal => {
+  const mail = location.origin === 'https://mail.google.com';
+  if (!mail && location.origin !== 'https://www.youtube.com') return;
   const visible = node => node.getClientRects().length && getComputedStyle(node).visibility === 'visible';
   const first = selector => [...document.querySelectorAll(selector)].find(visible);
   const button = document.createElement('button');
@@ -29,7 +31,7 @@
   button.onblur = () => button.style.outline = '';
   button.onclick = async event => {
     event.stopPropagation();
-    if (!event.isTrusted) return;
+    if (!event.isTrusted || signal.aborted) return;
     try {
       if (await chrome.runtime.sendMessage('open')) return;
     } catch { /* the extension may have been reloaded */ }
@@ -44,7 +46,7 @@
     divider.style.cssText = 'width:1px;height:20px;margin-inline:8px;background:currentColor;opacity:.25';
     divider.setAttribute('aria-hidden','true');
     group.append(divider,button);
-    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule);
+    matchMedia('(prefers-color-scheme: dark)').addEventListener('change',schedule,{signal});
   }
 
   // Gmail can paint light icons on a dark surface while still inheriting black text.
@@ -105,6 +107,7 @@
 
   let timer;
   function schedule() {
+    if (signal.aborted) return;
     timer ??= setTimeout(() => {
       timer = null;
       if (mail) return mountMail();
@@ -113,7 +116,15 @@
       else if (button.parentElement !== row) row.prepend(button);
     }, 150);
   }
-  new MutationObserver(schedule).observe(document.body,{childList:true, subtree:true});
-  for (const event of ['yt-navigate-finish','hashchange','popstate','resize']) window.addEventListener(event,schedule,true);
+  const updates = new MutationObserver(schedule);
+  signal.addEventListener('abort',() => {
+    clearTimeout(timer);
+    updates.disconnect();
+    theme.disconnect();
+    button.remove();
+    group.remove();
+  },{once:true});
+  updates.observe(document,{childList:true, subtree:true});
+  for (const event of ['yt-navigate-finish','hashchange','popstate','resize']) window.addEventListener(event,schedule,{capture:true,signal});
   schedule();
-})();
+};

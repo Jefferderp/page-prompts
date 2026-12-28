@@ -4,11 +4,11 @@ Run reusable prompts on a page, selection, Gmail conversation, or YouTube transc
 
 ## Load unpacked
 
-1. Download **[page-prompts-1.7.1.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.7.1/page-prompts-1.7.1.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
+1. Download **[page-prompts-1.8.0.zip](https://github.com/Jefferderp/page-prompts/releases/download/v1.8.0/page-prompts-1.8.0.zip)** and extract into a permanent folder. Use the release asset, not GitHub’s source archive.
 2. In desktop Chrome 124 or newer, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select the folder containing `manifest.json`. If working from source, select `extension/` directly. No build step.
-3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host. Reload any already-open Gmail or YouTube tabs.
+3. Open **Page Prompts → Settings** from the toolbar or the extension’s **Extension options**. Enter your connection, save and allow access to the API host.
 
-For an update, replace the files in the same folder and click Reload on the extension card.
+For an update, replace the files in the same folder and click Reload on the extension card. **Refresh existing Gmail and YouTube tabs and any tab with an old popup** to remove markup left by older versions.
 
 ## Appearance
 
@@ -47,8 +47,10 @@ Expand **Settings → Request parameters** to adjust the model for all presets a
 ## Use
 
 - **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
-- **YouTube** — click the icon in the actions row under a desktop watch video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
-- **Gmail** — open an email and look just after **More** (⋮) in the toolbar above the message. Click the speech bubble with a sparkle. Hover to confirm **Page Prompts**, or press **Alt+P** if the button is missing. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
+- **YouTube** — press **Alt+P** on a desktop watch page. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
+- **Gmail** — open an email and press **Alt+P**. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
+
+The Chrome toolbar button and right-click menu also work on both sites. **Only while the popup is open**, a button after Gmail’s **More** (⋮) or under a YouTube video lets you activate again. Side panel mode adds no in-page buttons.
 
 Click the source row to see the full title, character count and captured text. **Preview first** puts the preset picker and **Run** inside the bottom composer. Alternatively type your own question and send it instead of a preset. After the first answer, only the follow-up box remains. Press Enter to send, Shift+Enter for a new line. To start over, use **↻ Use current tab** to clear the conversation and preview a fresh capture. Add, remove, edit or reorder presets in Settings.
 
@@ -79,7 +81,8 @@ On macOS use Option for Alt and Command for Ctrl. See **Settings → Keyboard sh
 
 - No analytics, intermediary service, synced storage or saved chat log. The browser stores settings, including the **unencrypted** key, in `chrome.storage.local` restricted to trusted extension contexts. A launch command can briefly hold selected text in session memory. The site buttons do not receive the key or answer. The in-tab UI runs in an extension frame, isolated from the page. Only `panel.html` is web-accessible; the frame checks in with the injected script before loading settings. As with any overlay, the host page can obscure or remove it. Use the side panel if you prefer browser-owned UI.
 - With the default action, activation contacts your configured model server immediately. In **Preview first**, only **Run** or **Send** contacts it. It receives the source title and text, prompt and any follow-up history. The provider’s retention policy applies. Choose **Preview first** before activating on sensitive content. Web content and model output are untrusted; check answers before acting on them.
-- `activeTab` and `scripting` read ordinary pages on demand. Permanent access to `www.youtube.com` and `mail.google.com` supports the buttons. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
+- **Save page as:** No scripts, styles or buttons are injected on page load, including on Gmail and YouTube. Opening Chrome’s context menu alone does not activate Page Prompts. Close the popup with **×** before saving: fading it is not closing it. Closing removes the popup and its site controls, not site changes such as YouTube’s expanded transcript. This does not anonymize the page or remove personal information it already contains.
+- `activeTab` and `scripting` read pages on demand, without requiring permanent Gmail or YouTube access. Chrome grants optional API access by scheme and host, not port or path. You can revoke prior host grants in extension details. YouTube may receive a same-origin captions request during capture.
 
 ## Development
 
@@ -89,7 +92,7 @@ Manifest V3, JavaScript, no build step. The local Markdown lexer is [Marked 18.4
 npm ci --ignore-scripts
 npm test
 xvfb-run -a npm run browser
-npm run zip  # Python 3; writes dist/page-prompts-1.7.1.zip
+npm run zip  # Python 3; writes dist/page-prompts-1.8.0.zip
 ```
 
 Set `EXT` to an extracted extension directory to exercise a release instead of the source. Site markup can change; if a button disappears, use the context menu with selected text.
