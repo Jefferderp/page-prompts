@@ -60,7 +60,7 @@ Both API formats use these settings for prompts, follow-ups and regeneration. Le
 
 ## Use
 
-- **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. The extension prefers readable article or main text over the whole page. Browser-internal pages, the Chrome Web Store, some viewers, frames and dynamic layouts can limit extraction.
+- **Web** — right-click a page or selected passage → **Page Prompts**, or click the extension’s toolbar button. Selection takes precedence. Page Prompts compares visible regions using prose, headings, paragraph structure and semantic landmarks. An embedded preview or a lone `article` tag does not automatically win. When several sections belong together, the extractor keeps their shared container. It reads open shadow roots and skips hidden or editable regions, forms and navigation. Extraction is local and runs only on activation. Ambiguous layouts, unrendered text, closed shadow roots, frames, viewers and browser-restricted pages can limit extraction. Use **Preview first** to check the result or select a passage to override it.
 - **YouTube** — click **Page Prompts** in the action row below a desktop video. The extension may expand the description and open YouTube’s transcript. If no transcript or captions are available, the panel labels the description fallback. No audio is transcribed.
 - **Gmail** — open an email and click **Page Prompts** after **More** (⋮) in the message toolbar. The subject and expanded message bodies can include quoted replies and signatures. Collapse messages or select a passage to narrow the input. The extension does not use Gmail’s API or download attachments.
 
