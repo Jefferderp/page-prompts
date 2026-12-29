@@ -13,10 +13,14 @@
   }
   if (location.hostname === 'www.youtube.com' && location.pathname === '/watch') return {video:true};
 
-  const articles = all('article, [role=article]').filter(el => !el.closest('aside,nav'));
+  // A supplementary Figshare viewer can inject the only <article> on a paper's page.
+  const viewer = 'figshare-widget, .figshare_widget';
+  const articles = all('article, [role=article]').filter(el => !el.closest(`aside,nav,${viewer}`));
   const main = all('main, [role=main]')[0];
-  const root = articles.length === 1 ? articles[0] : main || document.body;
-  const omit = 'nav,aside,footer,button,script,style,noscript,template,form,textarea,select,dialog,[contenteditable]:not([contenteditable=false]),[role=navigation],[role=button],[aria-hidden=true],header[role=banner]';
+  const paper = location.hostname === 'journals.plos.org' && all('main #artText.article-text')[0];
+  const article = paper || (articles.length === 1 && articles[0]);
+  const root = article || main || document.body;
+  const omit = `${viewer},nav,aside,footer,button,script,style,noscript,template,form,textarea,select,dialog,[contenteditable]:not([contenteditable=false]),[role=navigation],[role=button],[aria-hidden=true],header[role=banner]`;
   const parts = [];
   let length = 0;
   function visit(node) {
@@ -39,5 +43,5 @@
   visit(root);
   const text = parts.join('').replace(/ *\n[ \n]*/g,'\n').trim();
   if (!text) return {error:'No readable text found. Try selecting a passage.'};
-  return {kind:articles.length === 1 ? 'Article' : 'Page', title:document.title || location.hostname, text:text.slice(0,120001)};
+  return {kind:article ? 'Article' : 'Page', title:document.title || location.hostname, text:text.slice(0,120001)};
 })();

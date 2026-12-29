@@ -170,6 +170,33 @@ test('reads article without sidebar, controls or invisible text; selection wins'
   await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('nav')));
   assert.equal((await extract(page)).text,'Ad');
 });
+test('PLOS captures the paper before and after the supplementary viewer loads', async () => {
+  const page = await fixture('https://journals.plos.org/plosntds/article?id=10.1371/journal.pntd.0014875', `
+    <title>Published paper</title><main id="main-content">Share metrics
+      <section class="article-body"><div class="article-content"><div id="artText" class="article-text">
+        <div class="abstract"><h2>Abstract</h2><p>Overview</p></div>
+        <div class="section"><h2>Results</h2><p>Findings</p><span hidden>Hidden</span></div>
+        <div class="section"><div class="figshare_widget"></div><p>Supplement caption</p></div>
+        <h2>References</h2></div></div></section></main>`);
+  const before = await extract(page);
+  await page.locator('.figshare_widget').evaluate(el => {
+    el.innerHTML = '<figshare-widget><article>Showing 1/7: file preview</article></figshare-widget>';
+  });
+  const after = await extract(page);
+  assert.equal(after.text, 'Abstract\nOverview\nResults\nFindings\nSupplement caption\nReferences');
+  assert.equal(after.kind, 'Article');
+  assert.equal(after.title, 'Published paper');
+  assert.deepEqual(after, before);
+  await page.evaluate(() => getSelection().selectAllChildren(document.querySelector('.section p')));
+  assert.equal((await extract(page)).text, 'Findings');
+});
+test('embedded Figshare previews never displace the main text or a real article', async () => {
+  const page = await fixture('https://journal.example/', `<main>Journal introduction
+    <figshare-widget><article>File preview</article></figshare-widget></main>`);
+  assert.equal((await extract(page)).text, 'Journal introduction');
+  await page.locator('main').evaluate(el => el.insertAdjacentHTML('beforeend', '<article>Real article</article>'));
+  assert.equal((await extract(page)).text, 'Real article');
+});
 test('Gmail only reads expanded message bodies; toolbar disappears in inbox', async () => {
   const page = await fixture('https://mail.google.com/mail/u/0/#inbox/abc',`<div role="main"><div role="toolbar"><button>Archive</button></div><h2 class="hP">Plan</h2><div class="a3s">Agenda</div><div hidden><div class="a3s">Collapsed</div></div><div contenteditable>Draft</div></div>`);
   await embed(page);
